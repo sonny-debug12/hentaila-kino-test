@@ -231,36 +231,6 @@ function parseStudios(html) {
   return studios;
 }
 
-function extractVeoSeriesMeta(html) {
-  const studioMatch = /<a\b[^>]*href\s*=\s*(["'])[^"']*\/brand\/[^"']*\1[^>]*>([\s\S]*?)<\/a>/i.exec(html);
-  const studio = studioMatch ? clean(studioMatch[2], 100) : "";
-
-  const genres = [];
-  const seen = new Set();
-
-  if (studioMatch) {
-    const paragraphEnd = html.indexOf("</p>", studioMatch.index + studioMatch[0].length);
-    const divStart = paragraphEnd >= 0 ? html.indexOf("<div", paragraphEnd + 4) : -1;
-    const divEnd = divStart >= 0 ? html.indexOf("</div>", divStart) : -1;
-
-    if (divStart >= 0 && divEnd >= 0) {
-      const block = html.slice(divStart, divEnd);
-      const re = /<a\b[^>]*href\s*=\s*(["'])[^"']*\/genero\/([^/"'?#]+)[^"']*\1[^>]*>([\s\S]*?)<\/a>/gi;
-      let m;
-
-      while ((m = re.exec(block))) {
-        const title = clean(m[3].replace(/<span\b[^>]*>[\s\S]*?<\/span>/gi, ""), 100);
-        const key = m[2].toLowerCase();
-        if (!title || seen.has(key)) continue;
-        seen.add(key);
-        genres.push(title);
-      }
-    }
-  }
-
-  return { studio, genres };
-}
-
 function srcsetUrl(value) {
   if (!value) return "";
 
@@ -406,7 +376,7 @@ function seriesItem(c) {
     title: c.title,
     kind: "series",
     poster: c.poster,
-    genres: ["Anime Hentai"]
+    genres: ["anime"]
   };
 }
 
@@ -417,7 +387,7 @@ function episodeItem(c) {
     title: c.title,
     kind: "movie",
     poster: c.poster,
-    genres: ["Anime Hentai"]
+    genres: ["anime"]
   };
 }
 
@@ -434,7 +404,7 @@ function catalogItems(cards) {
         title: c.title,
         kind: "series",
         poster: c.poster,
-        genres: ["Anime Hentai"]
+        genres: ["anime"]
       });
       continue;
     }
@@ -718,7 +688,7 @@ export async function episodes(ref) {
       series: {
         title: seriesName,
         poster,
-        genres: ["Anime Hentai"],
+        genres: ["anime"],
         overview
       },
       episodes: list
@@ -787,10 +757,6 @@ export async function episodes(ref) {
     ? (matchingCards.find(c => c.poster)?.poster || "")
     : extractImage(html, seriesUrl);
 
-  const seriesMeta = fromSearch
-    ? { studio: "", genres: [] }
-    : extractVeoSeriesMeta(html);
-
   const list = [];
   const seen = new Set();
 
@@ -843,10 +809,8 @@ export async function episodes(ref) {
     series: {
       title: seriesName,
       poster: seriesPoster,
-      genres: seriesMeta.genres.length ? seriesMeta.genres : ["Anime Hentai"],
-      overview: seriesMeta.studio
-        ? "Estudio: " + seriesMeta.studio + (overview ? " - " + overview : "")
-        : overview
+      genres: ["anime"],
+      overview
     },
     episodes: list
   };
@@ -1339,6 +1303,82 @@ function parseTvPlayer(html, pageUrl) {
   return loose ? loose[0].replace(/&amp;/g, "&") : "";
 }
 
+
+async function resolveHentaiMama(title, num) {
+  const base = "https://hentaimama.io";
+  const html = await getText(base + "/?s=" + encodeURIComponent(title));
+
+  const links = [...html.matchAll(
+    /<a\b[^>]*href=["'](https?:\/\/hentaimama\.io\/tvshows\/[^"'#?]+\/?)["'][^>]*>([\s\S]*?)<\/a>/gi
+  )];
+
+  if (!links.length) throw new Error("Serie no encontrada");
+
+  const wanted = hentailaWords(title);
+  let seriesUrl = links[0][1];
+  let best = -1;
+
+  for (const m of links) {
+    const words = hentailaWords(clean(m[2], 200));
+    const score = wanted.filter(w => words.includes(w)).length;
+    if (score > best) {
+      best = score;
+      seriesUrl = m[1];
+    }
+  }
+
+  const seriesHtml = await getText(seriesUrl);
+  const eps = [...seriesHtml.matchAll(
+    /(?:https?:\/\/hentaimama\.io)?(\/episodes\/[^"'#?\s]+\/?)/gi
+  )];
+
+  const unique = [...new Set(eps.map(m => m[1]))];
+  const episodeUrl = unique.find(u =>
+    new RegExp("-episode-" + Number(num) + "\\/?$", "i").test(u)
+  );
+
+  if (!episodeUrl) throw new Error("Episodio no encontrado");
+
+  const full = base + episodeUrl;
+  const episodeHtml = await getText(full);
+  const id = /\ba:\s*["']?(\d+)/.exec(episodeHtml);
+
+  if (!id) throw new Error("ID del episodio no encontrado");
+
+  const r = await kino.fetch(base + "/wp-admin/admin-ajax.php", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Requested-With": "XMLHttpRequest",
+      "Referer": full
+    },
+    body: "action=get_player_contents&a=" + id[1],
+    timeoutMs: TIMEOUT
+  });
+
+  if (!r.ok) throw new Error("Error consultando reproductores");
+
+  const players = await r.json();
+  const player = players.find(x => /r2-mp4/i.test(x));
+
+  if (!player) throw new Error("No existe reproductor MP4");
+
+  const src = /\bsrc=["']([^"']+)["']/i.exec(player);
+  if (!src) throw new Error("URL del reproductor no encontrada");
+
+  const encoded = new URL(src[1], base).searchParams.get("p");
+  if (!encoded) throw new Error("Archivo MP4 no encontrado");
+
+  return {
+    url: "https://gdvid.info/hls/" + atob(encoded).replace(/^\/+/, ""),
+    mime: "video/mp4",
+    headers: {
+      Referer: "https://gdvid.info/",
+      Origin: "https://gdvid.info"
+    }
+  };
+}
+
 async function resolveHentailaTv(slug, num) {
   const pageUrl =
     HENTAILA_TV +
@@ -1605,10 +1645,18 @@ try {
 } catch (tvError) {
   log("Hentaila.tv falló: " + tvError.message);
 
+  
+try {
+  const stream = await resolveHentaiMama(seriesTitle || slug, num);
+  return { ...stream, label: "HentaiMama" };
+} catch (mamaError) {
+  log("HentaiMama falló: " + mamaError.message);
   throw kino.error(
     "unavailable",
     "No se pudo obtener el video desde ninguno de los reproductores"
   );
+}
+
 }
 
 
