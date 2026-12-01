@@ -1545,6 +1545,21 @@ export async function resolve(ref) {
     }
   }
 
+  // Selección directa de HentaiMama.
+  if (parts[0] === "m" && parts[1]) {
+    let title;
+    try {
+      title = decodeURIComponent(parts[1]);
+    } catch {
+      title = parts[1];
+    }
+    const stream = await resolveHentaiMama(
+      title,
+      Number(parts[2]) || 1
+    );
+    return { ...stream, label: "HentaiMama" };
+  }
+
   // Selección directa de Hentaila.tv.
   if (parts[0] === "t" && parts[1]) {
     try {
@@ -1555,7 +1570,11 @@ export async function resolve(ref) {
 
       return {
         ...stream,
-        label: "Hentaila TV"
+        label: "Hentaila TV",
+        alternatives: [{
+          label: "HentaiMama",
+          ref: "m~" + encodeURIComponent(parts[1]) + "~" + (Number(parts[2]) || 1)
+        }]
       };
     } catch (e) {
       log("Hentaila.tv falló", e.message);
@@ -1567,6 +1586,13 @@ export async function resolve(ref) {
   if (parts[0] === "he" && parts[1]) {
     const slug = parts[1];
     const num = Number(parts[2]) || 1;
+    let seriesTitle = "";
+    if (parts[3]) {
+      try {
+        seriesTitle = decodeURIComponent(parts.slice(3).join("~"));
+      } catch {}
+    }
+    const mamaTitle = seriesTitle || slug;
 
     try {
       const stream = await resolveHentailaCom(slug, num);
@@ -1575,6 +1601,11 @@ export async function resolve(ref) {
       alternatives.push({
         label: "Hentaila.tv",
         ref: "t~" + slug + "~" + num
+      });
+
+      alternatives.push({
+        label: "HentaiMama",
+        ref: "m~" + encodeURIComponent(mamaTitle) + "~" + num
       });
 
       return {
@@ -1590,7 +1621,11 @@ export async function resolve(ref) {
       const stream = await resolveHentailaTv(slug, num);
       return {
         ...stream,
-        label: "Hentaila TV"
+        label: "Hentaila TV",
+        alternatives: [{
+          label: "HentaiMama",
+          ref: "m~" + encodeURIComponent(mamaTitle) + "~" + num
+        }]
       };
     } catch (tvError) {
       log("Hentaila.tv falló", tvError.message);
@@ -1625,6 +1660,11 @@ export async function resolve(ref) {
       ref: "t~" + slug + "~" + num
     });
 
+    alternatives.push({
+      label: "HentaiMama",
+      ref: "m~" + encodeURIComponent(seriesTitle || slug) + "~" + num
+    });
+
     return {
       ...stream,
       label: "Hentaila COM",
@@ -1640,7 +1680,11 @@ try {
 
   return {
     ...stream,
-    label: "Hentaila TV"
+    label: "Hentaila TV",
+    alternatives: [{
+      label: "HentaiMama",
+      ref: "m~" + encodeURIComponent(seriesTitle || slug) + "~" + num
+    }]
   };
 } catch (tvError) {
   log("Hentaila.tv falló: " + tvError.message);
