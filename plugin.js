@@ -1303,82 +1303,6 @@ function parseTvPlayer(html, pageUrl) {
   return loose ? loose[0].replace(/&amp;/g, "&") : "";
 }
 
-
-async function resolveHentaiMama(title, num) {
-  const base = "https://hentaimama.io";
-  const html = await getText(base + "/?s=" + encodeURIComponent(title));
-
-  const links = [...html.matchAll(
-    /<a\b[^>]*href=["'](https?:\/\/hentaimama\.io\/tvshows\/[^"'#?]+\/?)["'][^>]*>([\s\S]*?)<\/a>/gi
-  )];
-
-  if (!links.length) throw new Error("Serie no encontrada");
-
-  const wanted = hentailaWords(title);
-  let seriesUrl = links[0][1];
-  let best = -1;
-
-  for (const m of links) {
-    const words = hentailaWords(clean(m[2], 200));
-    const score = wanted.filter(w => words.includes(w)).length;
-    if (score > best) {
-      best = score;
-      seriesUrl = m[1];
-    }
-  }
-
-  const seriesHtml = await getText(seriesUrl);
-  const eps = [...seriesHtml.matchAll(
-    /(?:https?:\/\/hentaimama\.io)?(\/episodes\/[^"'#?\s]+\/?)/gi
-  )];
-
-  const unique = [...new Set(eps.map(m => m[1]))];
-  const episodeUrl = unique.find(u =>
-    new RegExp("-episode-" + Number(num) + "\\/?$", "i").test(u)
-  );
-
-  if (!episodeUrl) throw new Error("Episodio no encontrado");
-
-  const full = base + episodeUrl;
-  const episodeHtml = await getText(full);
-  const id = /\ba:\s*["']?(\d+)/.exec(episodeHtml);
-
-  if (!id) throw new Error("ID del episodio no encontrado");
-
-  const r = await kino.fetch(base + "/wp-admin/admin-ajax.php", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "X-Requested-With": "XMLHttpRequest",
-      "Referer": full
-    },
-    body: "action=get_player_contents&a=" + id[1],
-    timeoutMs: TIMEOUT
-  });
-
-  if (!r.ok) throw new Error("Error consultando reproductores");
-
-  const players = await r.json();
-  const player = players.find(x => /r2-mp4/i.test(x));
-
-  if (!player) throw new Error("No existe reproductor MP4");
-
-  const src = /\bsrc=["']([^"']+)["']/i.exec(player);
-  if (!src) throw new Error("URL del reproductor no encontrada");
-
-  const encoded = new URL(src[1], base).searchParams.get("p");
-  if (!encoded) throw new Error("Archivo MP4 no encontrado");
-
-  return {
-    url: "https://gdvid.info/hls/" + atob(encoded).replace(/^\/+/, ""),
-    mime: "video/mp4",
-    headers: {
-      Referer: "https://gdvid.info/",
-      Origin: "https://gdvid.info"
-    }
-  };
-}
-
 async function resolveHentailaTv(slug, num) {
   const pageUrl =
     HENTAILA_TV +
@@ -1545,21 +1469,6 @@ export async function resolve(ref) {
     }
   }
 
-  // Selección directa de HentaiMama.
-  if (parts[0] === "m" && parts[1]) {
-    let title;
-    try {
-      title = decodeURIComponent(parts[1]);
-    } catch {
-      title = parts[1];
-    }
-    const stream = await resolveHentaiMama(
-      title,
-      Number(parts[2]) || 1
-    );
-    return { ...stream, label: "HentaiMama" };
-  }
-
   // Selección directa de Hentaila.tv.
   if (parts[0] === "t" && parts[1]) {
     try {
@@ -1570,11 +1479,7 @@ export async function resolve(ref) {
 
       return {
         ...stream,
-        label: "Hentaila TV",
-        alternatives: [{
-          label: "HentaiMama",
-          ref: "m~" + encodeURIComponent(parts[1]) + "~" + (Number(parts[2]) || 1)
-        }]
+        label: "Hentaila TV"
       };
     } catch (e) {
       log("Hentaila.tv falló", e.message);
@@ -1586,13 +1491,6 @@ export async function resolve(ref) {
   if (parts[0] === "he" && parts[1]) {
     const slug = parts[1];
     const num = Number(parts[2]) || 1;
-    let seriesTitle = "";
-    if (parts[3]) {
-      try {
-        seriesTitle = decodeURIComponent(parts.slice(3).join("~"));
-      } catch {}
-    }
-    const mamaTitle = seriesTitle || slug;
 
     try {
       const stream = await resolveHentailaCom(slug, num);
@@ -1601,11 +1499,6 @@ export async function resolve(ref) {
       alternatives.push({
         label: "Hentaila.tv",
         ref: "t~" + slug + "~" + num
-      });
-
-      alternatives.push({
-        label: "HentaiMama",
-        ref: "m~" + encodeURIComponent(mamaTitle) + "~" + num
       });
 
       return {
@@ -1621,11 +1514,7 @@ export async function resolve(ref) {
       const stream = await resolveHentailaTv(slug, num);
       return {
         ...stream,
-        label: "Hentaila TV",
-        alternatives: [{
-          label: "HentaiMama",
-          ref: "m~" + encodeURIComponent(mamaTitle) + "~" + num
-        }]
+        label: "Hentaila TV"
       };
     } catch (tvError) {
       log("Hentaila.tv falló", tvError.message);
@@ -1660,11 +1549,6 @@ export async function resolve(ref) {
       ref: "t~" + slug + "~" + num
     });
 
-    alternatives.push({
-      label: "HentaiMama",
-      ref: "m~" + encodeURIComponent(seriesTitle || slug) + "~" + num
-    });
-
     return {
       ...stream,
       label: "Hentaila COM",
@@ -1680,27 +1564,15 @@ try {
 
   return {
     ...stream,
-    label: "Hentaila TV",
-    alternatives: [{
-      label: "HentaiMama",
-      ref: "m~" + encodeURIComponent(seriesTitle || slug) + "~" + num
-    }]
+    label: "Hentaila TV"
   };
 } catch (tvError) {
   log("Hentaila.tv falló: " + tvError.message);
 
-  
-try {
-  const stream = await resolveHentaiMama(seriesTitle || slug, num);
-  return { ...stream, label: "HentaiMama" };
-} catch (mamaError) {
-  log("HentaiMama falló: " + mamaError.message);
   throw kino.error(
     "unavailable",
     "No se pudo obtener el video desde ninguno de los reproductores"
   );
-}
-
 }
 
 
