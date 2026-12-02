@@ -700,6 +700,8 @@ export async function episodes(ref) {
     throw kino.error("not_found", "esa serie ya no existe");
   }
 
+  if (seriesEpisodesCache.has(slug)) return seriesEpisodesCache.get(slug);
+
   const seriesUrl = abs("/serie/" + slug + "/");
   let sourceUrl = seriesUrl;
   let html = "";
@@ -805,7 +807,7 @@ export async function episodes(ref) {
     }
   }
 
-  return {
+  const result = {
     series: {
       title: seriesName,
       poster: seriesPoster,
@@ -814,6 +816,8 @@ export async function episodes(ref) {
     },
     episodes: list
   };
+  seriesEpisodesCache.set(slug, result);
+  return result;
 }
 
 // ---- reproductores multi: Hentaila.com + Hentaila.tv + VOE -----------------
@@ -1623,6 +1627,7 @@ try {
 }
 
 // Caché de sesión: las filas del catálogo son ~52 KB y el estado tope es 64 KB
+let seriesEpisodesCache = new Map();
 let rowsCache = null;
 let genresCache = null;
 let genreItemsCache = [];
