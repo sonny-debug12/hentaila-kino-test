@@ -1225,7 +1225,10 @@ async function resolveHentailaCom(slug, num, title) {
         url: vipUrl,
         mime: "application/x-mpegURL",
         headers,
-        alternatives: yourupload ? [{ label: "YourUpload", ref: "y~" + encodeRef(yourupload.url) }] : []
+        alternatives: [
+          ...(voe ? [{ label: "VOE", ref: "vo~" + encodeRef(voe.url) }] : []),
+          ...(yourupload ? [{ label: "YourUpload", ref: "y~" + encodeRef(yourupload.url) }] : [])
+        ]
       };
     } catch (vipError) {
       log("VIP falló; intentando VOE: " + vipError.message);
@@ -1402,6 +1405,29 @@ export async function resolve(ref) {
       return await playServer(entry, HENTAILA_COM + "/");
     } catch (e) {
       log("Falló servidor alternativo", e.message);
+      throw kino.error("unavailable", e.message);
+    }
+  }
+
+  // Servidor alternativo VOE.
+  if (parts[0] === "vo") {
+    let url;
+    try {
+      url = decodeRef(parts.slice(1).join("~"));
+    } catch {
+      throw kino.error("not_found", "URL de VOE inválida");
+    }
+    try {
+      const stream = await fromVoe(url);
+      const probe = await kino.fetch(stream.url, {
+        headers: { ...(stream.headers || {}), Range: "bytes=0-0" },
+        maxBytes: 1,
+        timeoutMs: TIMEOUT
+      });
+      if (!probe.ok) throw new Error("Video VOE caído: HTTP " + probe.status);
+      return { ...stream, label: "VOE" };
+    } catch (e) {
+      log("Falló VOE", e.message);
       throw kino.error("unavailable", e.message);
     }
   }
