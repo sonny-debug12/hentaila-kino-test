@@ -702,6 +702,19 @@ export async function episodes(ref) {
 
   if (seriesEpisodesCache.has(slug)) return seriesEpisodesCache.get(slug);
 
+  const storedSeries = kino.storage.get("series:" + slug);
+  if (storedSeries) {
+    try {
+      const cachedSeries = JSON.parse(storedSeries);
+      if (cachedSeries && cachedSeries.series && Array.isArray(cachedSeries.episodes)) {
+        seriesEpisodesCache.set(slug, cachedSeries);
+        return cachedSeries;
+      }
+    } catch (e) {
+      log("series storage read:", e.message);
+    }
+  }
+
   const seriesUrl = abs("/serie/" + slug + "/");
   let sourceUrl = seriesUrl;
   let html = "";
@@ -817,6 +830,11 @@ export async function episodes(ref) {
     episodes: list
   };
   seriesEpisodesCache.set(slug, result);
+  try {
+    kino.storage.set("series:" + slug, JSON.stringify(result));
+  } catch (e) {
+    log("series storage write:", e.message);
+  }
   return result;
 }
 
