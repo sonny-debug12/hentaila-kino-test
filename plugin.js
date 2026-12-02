@@ -1271,6 +1271,59 @@ async function resolveHentailaCom(slug, num, title) {
   throw new Error("No hay servidores VIP, VOE ni YourUpload disponibles");
 }
 
+function decodeTvConfig(html) {
+  const re = /<meta\b[^>]*>/gi;
+  let m;
+  let token = "";
+
+  while ((m = re.exec(html))) {
+    const tag = m[0];
+    const name = (
+      attr(tag, "name") || attr(tag, "property")
+    ).toLowerCase();
+
+    if (name === "x-secure-token") {
+      token = attr(tag, "content");
+      break;
+    }
+  }
+
+  if (!token) {
+    throw new Error("No se encontro x-secure-token");
+  }
+
+  let decoded = token.replace(/^sha512-/i, "").trim();
+
+  for (let i = 0; i < 3; i++) {
+    decoded = atob(rot13(decoded));
+  }
+
+  const config = JSON.parse(decoded);
+
+  if (!config.uri || !config.en || !config.iv) {
+    throw new Error("Configuracion incompleta de Hentaila.tv");
+  }
+
+  return config;
+}
+
+function parseTvPlayer(html, pageUrl) {
+  const re = /<iframe\b[^>]*>/gi;
+  let m;
+
+  while ((m = re.exec(html))) {
+    const src = imageUrl(attr(m[0], "src"), pageUrl);
+    if (src && /player\.php/i.test(src)) {
+      return src;
+    }
+  }
+
+  const loose =
+    /https?:\/\/[^"'\\\s]+\/player\.php\?data=[^"'\\\s]+/i.exec(html);
+
+  return loose ? loose[0].replace(/&amp;/g, "&") : "";
+}
+
 async function resolveHentailaTv(slug, num) {
   const pageUrl =
     HENTAILA_TV +
