@@ -1192,13 +1192,9 @@ function parseHentailaEpisodes(html, slug, title) {
 async function resolveHentailaCom(slug, num, title) {
   let cleanSlug = String(slug).replace(/^\/+|\/+$/g, "");
 
-  if (title) {
-    cleanSlug = await findHentailaSlug(title);
-  }
+  if (title) cleanSlug = await findHentailaSlug(title);
 
-  const pageUrl =
-    HENTAILA_COM + "/media/" + cleanSlug + "/" + (Number(num) || 1);
-
+  const pageUrl = HENTAILA_COM + "/media/" + cleanSlug + "/" + (Number(num) || 1);
   const html = await getText(pageUrl, HENTAILA_COM + "/");
   const servers = [];
   const re = /server\s*:\s*"([^"]+)"\s*,\s*url\s*:\s*"([^"]+)"/gi;
@@ -1211,96 +1207,65 @@ async function resolveHentailaCom(slug, num, title) {
     });
   }
 
-  if (!servers.length) {
-    throw new Error("Hentaila.com no entregó servidores");
-  }
+  if (!servers.length) throw new Error("Hentaila.com no entregó servidores");
 
-  const voe = servers.find(server =>
-    /voe/i.test(server.server) || /voe\.sx\/e\//i.test(server.url)
-  );
+  const vip = servers.find(x => /vip/i.test(x.server) || /dotanborito\.net\/play\//i.test(x.url));
+  const voe = servers.find(x => /voe/i.test(x.server) || /voe\.sx\/e\//i.test(x.url));
+  const yourupload = servers.find(x => /yourupload/i.test(x.server) || /yourupload/i.test(x.url));
 
-  if (!voe) {
-    throw new Error("Hentaila.com no entregó servidor Voe");
-  }
-
- const yourupload = servers.find(server => /yourupload/i.test(server.server) || /yourupload/i.test(server.url));
-
-try {
-  log("Hentaila.com: intentando VOE");
-  const stream = await fromVoe(voe.url);
-  const probe = await kino.fetch(stream.url, {
-    headers: { ...(stream.headers || {}), Range: "bytes=0-0" },
-    maxBytes: 1,
-    timeoutMs: TIMEOUT
-  });
-  if (!probe.ok) throw new Error("Video VOE ca?do: HTTP " + probe.status);
-  if (yourupload) stream.alternatives = [{ label: "YourUpload", ref: "y~" + encodeRef(yourupload.url) }];
-  return stream;
-} catch (voeError) {
-  log("VOE fall?; intentando YourUpload: " + voeError.message);
-  if (!yourupload) throw voeError;
-  const cap = await kino.browser.capture(yourupload.url, { headers: { Referer: HENTAILA_COM + "/" } });
-  const media = cap?.media?.find(item => item.url);
-  if (!media) throw new Error("VOE fall? y YourUpload no entreg? el video");
-  return { url: media.url, mime: media.mime || mimeOf(media.url), headers: { Referer: new URL(yourupload.url).origin + "/", ...(media.headers || {}) } };
-}
-
-}
-
-// ---- Hentaila.tv ------------------------------------------------------------
-
-function decodeTvConfig(html) {
-  const re = /<meta\b[^>]*>/gi;
-  let m;
-  let token = "";
-
-  while ((m = re.exec(html))) {
-    const tag = m[0];
-    const name = (
-      attr(tag, "name") || attr(tag, "property")
-    ).toLowerCase();
-
-    if (name === "x-secure-token") {
-      token = attr(tag, "content");
-      break;
+  if (vip) {
+    try {
+      log("Hentaila.com: intentando VIP");
+      const vipUrl = vip.url.replace("/play/", "/m3u8/");
+      const headers = { Referer: vip.url, "sec-fetch-site": "same-origin" };
+      const probe = await kino.fetch(vipUrl, { headers, maxBytes: 1, timeoutMs: TIMEOUT });
+      if (!probe.ok) throw new Error("VIP HTTP " + probe.status);
+      log("Hentaila.com: VIP listo");
+      return {
+        url: vipUrl,
+        mime: "application/x-mpegURL",
+        headers,
+        alternatives: yourupload ? [{ label: "YourUpload", ref: "y~" + encodeRef(yourupload.url) }] : []
+      };
+    } catch (vipError) {
+      log("VIP falló; intentando VOE: " + vipError.message);
     }
   }
 
-  if (!token) {
-    throw new Error("No se encontro x-secure-token");
-  }
-
-  let decoded = token.replace(/^sha512-/i, "").trim();
-
-  for (let i = 0; i < 3; i++) {
-    decoded = atob(rot13(decoded));
-  }
-
-  const config = JSON.parse(decoded);
-
-  if (!config.uri || !config.en || !config.iv) {
-    throw new Error("Configuracion incompleta de Hentaila.tv");
-  }
-
-  return config;
-}
-
-function parseTvPlayer(html, pageUrl) {
-  const re = /<iframe\b[^>]*>/gi;
-  let m;
-
-  while ((m = re.exec(html))) {
-    const src = imageUrl(attr(m[0], "src"), pageUrl);
-
-    if (src && /player\.php/i.test(src)) {
-      return src;
+  if (voe) {
+    try {
+      log("Hentaila.com: intentando VOE");
+      const stream = await fromVoe(voe.url);
+      const probe = await kino.fetch(stream.url, {
+        headers: { ...(stream.headers || {}), Range: "bytes=0-0" },
+        maxBytes: 1,
+        timeoutMs: TIMEOUT
+      });
+      if (!probe.ok) throw new Error("Video VOE caído: HTTP " + probe.status);
+      if (yourupload) stream.alternatives = [{ label: "YourUpload", ref: "y~" + encodeRef(yourupload.url) }];
+      return stream;
+    } catch (voeError) {
+      log("VOE falló; intentando YourUpload: " + voeError.message);
     }
   }
 
-  const loose =
-    /https?:\/\/[^"'\\\s]+\/player\.php\?data=[^"'\\\s]+/i.exec(html);
+  if (yourupload) {
+    const cap = await kino.browser.capture(yourupload.url, {
+      headers: { Referer: HENTAILA_COM + "/" }
+    });
+    const media = cap?.media?.find(item => item.url);
+    if (!media) throw new Error("VIP y VOE fallaron; YourUpload no entregó el video");
+    return {
+      url: media.url,
+      mime: media.mime || mimeOf(media.url),
+      headers: {
+        Referer: new URL(yourupload.url).origin + "/",
+        ...(media.headers || {})
+      }
+    };
+  }
 
-  return loose ? loose[0].replace(/&amp;/g, "&") : "";
+  throw new Error("No hay servidores VIP, VOE ni YourUpload disponibles");
 }
 
 async function resolveHentailaTv(slug, num) {
