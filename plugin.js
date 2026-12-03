@@ -30,7 +30,7 @@ async function getText(url, referer) {
     timeoutMs: TIMEOUT
   });
 
-  if (!r.ok) throw new Error(url + " respondió con HTTP " + r.status);
+  if (!r.ok) throw new Error(url + " respondiÃ³ con HTTP " + r.status);
   return r.text();
 }
 
@@ -242,7 +242,7 @@ function srcsetUrl(value) {
   return candidates.length ? candidates[candidates.length - 1] : "";
 }
 
-// Extrae imágenes evitando logos, iconos y placeholders.
+// Extrae imÃ¡genes evitando logos, iconos y placeholders.
 function extractImage(block, pageUrl) {
   if (!block) return undefined;
 
@@ -363,7 +363,7 @@ function splitEpisode(slug) {
 
 function seriesTitle(title, slug) {
   const cleaned = clean(title, 200)
-    .replace(/\s*[-â€“â€”|:]?\s*episodio\s*\d+\s*$/i, "")
+    .replace(/\s*[-Ã¢â‚¬â€œÃ¢â‚¬â€|:]?\s*episodio\s*\d+\s*$/i, "")
     .trim();
 
   return cleaned || slug.replace(/-/g, " ");
@@ -391,7 +391,7 @@ function episodeItem(c) {
   };
 }
 
-// Agrupa capítulos de una misma serie.
+// Agrupa capÃ­tulos de una misma serie.
 function catalogItems(cards) {
   const result = [];
   const seriesMap = new Map();
@@ -432,7 +432,7 @@ function catalogItems(cards) {
   return result;
 }
 
-// ---- búsqueda --------------------------------------------------------------
+// ---- bÃºsqueda --------------------------------------------------------------
 
 export async function search(query) {
   await null;
@@ -467,7 +467,7 @@ export async function search(query) {
           BASE + "/"
         );
       } catch (e) {
-        log("búsqueda fallida", term, e.message);
+        log("bÃºsqueda fallida", term, e.message);
         return null;
       }
     })
@@ -486,7 +486,7 @@ export async function search(query) {
     }
   }
 
-  // Catálogo combinado: VeoHentai + Hentaila.com
+  // CatÃ¡logo combinado: VeoHentai + Hentaila.com
   let hentailaResponded = false;
   const hentailaSeen = new Set();
 
@@ -521,12 +521,12 @@ export async function search(query) {
         }
       }
     } catch (e) {
-      log("Búsqueda Hentaila.com falló", term, e.message);
+      log("BÃºsqueda Hentaila.com fallÃ³", term, e.message);
     }
   }
 
   if (answers.every(a => a === null) && !hentailaResponded) {
-    throw kino.error("unavailable", "ninguno de los catálogos respondió");
+    throw kino.error("unavailable", "ninguno de los catÃ¡logos respondiÃ³");
   }
 
   const relevant = kino.rank.filterRelevant(found, terms, c => c.title);
@@ -605,7 +605,7 @@ export async function home() {
   }
 
   if (!rows.length) {
-    throw kino.error("unavailable", "el sitio no devolvió nada");
+    throw kino.error("unavailable", "el sitio no devolviÃ³ nada");
   }
 
   return rows;
@@ -882,7 +882,7 @@ async function sourceEpisodeHtml(base, slug, num) {
   }
 }
 
-// Busca el reproductor incrustado en la página del episodio.
+// Busca el reproductor incrustado en la pÃ¡gina del episodio.
 function parsePlayerEmbed(html, pageUrl) {
   const re = /<(?:iframe|embed)\b[^>]*>/gi;
   let m;
@@ -935,14 +935,14 @@ function parseServerDataId(dataId) {
   try {
     decoded = b64(decodeURIComponent(vidM[1]));
   } catch {
-    throw new Error("data-id inválido");
+    throw new Error("data-id invÃ¡lido");
   }
 
   const parts = decoded.split("|");
   const file = parts[0];
 
   if (!/^https?:\/\//i.test(file)) {
-    throw new Error("URL de video inválida");
+    throw new Error("URL de video invÃ¡lida");
   }
 
   let subtitle;
@@ -986,7 +986,7 @@ function parseServers(page) {
 async function fromVoe(url) {
   const idM = /\/e\/([a-z0-9]+)/i.exec(url);
 
-  if (!idM) throw new Error("ID de VOE inválido");
+  if (!idM) throw new Error("ID de VOE invÃ¡lido");
 
   let pageUrl = url;
   let blobM = null;
@@ -1006,12 +1006,12 @@ async function fromVoe(url) {
     const redirectM =
       /(?:window\.)?location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/i.exec(html);
 
-    if (!redirectM) throw new Error("VOE no entregó datos ni redirección");
+    if (!redirectM) throw new Error("VOE no entregÃ³ datos ni redirecciÃ³n");
 
     const nextUrl = new URL(redirectM[1], pageUrl);
 
     if (nextUrl.protocol !== "https:" || !/\/e\/[a-z0-9]+/i.test(nextUrl.pathname)) {
-      throw new Error("VOE: redirección no válida");
+      throw new Error("VOE: redirecciÃ³n no vÃ¡lida");
     }
 
     pageUrl = nextUrl.href;
@@ -1022,7 +1022,7 @@ async function fromVoe(url) {
   const encoded = Array.isArray(list) ? list[0] : null;
 
   if (typeof encoded !== "string") {
-    throw new Error("Datos VOE inválidos");
+    throw new Error("Datos VOE invÃ¡lidos");
   }
 
   const clean1 = rot13(encoded).replace(
@@ -1041,7 +1041,7 @@ async function fromVoe(url) {
   const file = json.source || json.direct_access_url;
 
   if (!file || !/^https?:\/\//i.test(file)) {
-    throw new Error("VOE no entregó el archivo");
+    throw new Error("VOE no entregÃ³ el archivo");
   }
 
   return {
@@ -1051,7 +1051,7 @@ async function fromVoe(url) {
   };
 }
 
-// Conserva aquí tu función withSubtitle original sin modificarla.
+// Conserva aquÃ­ tu funciÃ³n withSubtitle original sin modificarla.
 
 async function playServer(entry, referer) {
   if (typeof entry === "string") {
@@ -1097,7 +1097,7 @@ function hentailaWords(value) {
 
 async function findHentailaSlug(title) {
   const words = hentailaWords(title);
-  if (!words.length) throw new Error("Título vacío para buscar");
+  if (!words.length) throw new Error("TÃ­tulo vacÃ­o para buscar");
 
   const queries = [
     title,
@@ -1152,7 +1152,7 @@ async function findHentailaSlug(title) {
   }
 
   if (!best || best.score < 0.6) {
-    throw new Error("No se encontró una serie coincidente en Hentaila.com");
+    throw new Error("No se encontrÃ³ una serie coincidente en Hentaila.com");
   }
 
   log("Hentaila.com: serie encontrada", best.title, best.slug);
@@ -1230,7 +1230,7 @@ async function resolveHentailaCom(slug, num, title) {
     });
   }
 
-  if (!servers.length) throw new Error("Hentaila.com no entregó servidores");
+  if (!servers.length) throw new Error("Hentaila.com no entregÃ³ servidores");
 
   const vip = servers.find(x => /vip/i.test(x.server) || /dotanborito\.net\/play\//i.test(x.url));
   const voe = servers.find(x => /voe/i.test(x.server) || /voe\.sx\/e\//i.test(x.url));
@@ -1254,7 +1254,7 @@ async function resolveHentailaCom(slug, num, title) {
         ]
       };
     } catch (vipError) {
-      log("VIP falló; intentando VOE: " + vipError.message);
+      log("VIP fallÃ³; intentando VOE: " + vipError.message);
     }
   }
 
@@ -1267,11 +1267,11 @@ async function resolveHentailaCom(slug, num, title) {
         maxBytes: 1,
         timeoutMs: TIMEOUT
       });
-      if (!probe.ok) throw new Error("Video VOE caído: HTTP " + probe.status);
+      if (!probe.ok) throw new Error("Video VOE caÃ­do: HTTP " + probe.status);
       if (yourupload) stream.alternatives = [{ label: "YourUpload", ref: "y~" + encodeRef(yourupload.url) }];
       return stream;
     } catch (voeError) {
-      log("VOE falló; intentando YourUpload: " + voeError.message);
+      log("VOE fallÃ³; intentando YourUpload: " + voeError.message);
     }
   }
 
@@ -1280,7 +1280,7 @@ async function resolveHentailaCom(slug, num, title) {
       headers: { Referer: HENTAILA_COM + "/" }
     });
     const media = cap?.media?.find(item => item.url);
-    if (!media) throw new Error("VIP y VOE fallaron; YourUpload no entregó el video");
+    if (!media) throw new Error("VIP y VOE fallaron; YourUpload no entregÃ³ el video");
     return {
       url: media.url,
       mime: media.mime || mimeOf(media.url),
@@ -1451,7 +1451,7 @@ async function resolveHentailaTv(slug, num) {
     subtitles: [{
       url: new URL("s/es.vtt", source.src).href,
       lang: "es",
-      label: "Español Latam",
+      label: "EspaÃ±ol Latam",
       format: "vtt"
     }],
     headers: {
@@ -1461,7 +1461,7 @@ async function resolveHentailaTv(slug, num) {
   };
 }
 
-// ---- resolución Kino --------------------------------------------------------
+// ---- resoluciÃ³n Kino --------------------------------------------------------
 
 export async function resolve(ref) {
   const parts = String(ref || "").split("~");
@@ -1475,10 +1475,10 @@ export async function resolve(ref) {
       },
       label: 'HStream DASH 720p',
       subtitles: [{
-        url: 'https://oppai-str.shoujo-h.org/2025/Sister.Breeder/E06/eng.ass',
+        url: 'https://oppai-str.shoujo-h.org/2025/Sister.Breeder/E06/eng.vtt',
         lang: 'en',
         label: 'English',
-        format: 'ass'
+        format: 'vtt'
       }]
     };
   }
@@ -1500,14 +1500,14 @@ export async function resolve(ref) {
     try {
       dataId = decodeRef(parts.slice(1).join("~"));
     } catch {
-      throw kino.error("not_found", "Servidor alternativo inválido");
+      throw kino.error("not_found", "Servidor alternativo invÃ¡lido");
     }
 
     try {
       const entry = parseServerDataId(dataId);
       return await playServer(entry, HENTAILA_COM + "/");
     } catch (e) {
-      log("Falló servidor alternativo", e.message);
+      log("FallÃ³ servidor alternativo", e.message);
       throw kino.error("unavailable", e.message);
     }
   }
@@ -1518,7 +1518,7 @@ export async function resolve(ref) {
     try {
       url = decodeRef(parts.slice(1).join("~"));
     } catch {
-      throw kino.error("not_found", "URL de VOE inválida");
+      throw kino.error("not_found", "URL de VOE invÃ¡lida");
     }
     try {
       const stream = await fromVoe(url);
@@ -1527,10 +1527,10 @@ export async function resolve(ref) {
         maxBytes: 1,
         timeoutMs: TIMEOUT
       });
-      if (!probe.ok) throw new Error("Video VOE caído: HTTP " + probe.status);
+      if (!probe.ok) throw new Error("Video VOE caÃ­do: HTTP " + probe.status);
       return { ...stream, label: "VOE" };
     } catch (e) {
-      log("Falló VOE", e.message);
+      log("FallÃ³ VOE", e.message);
       throw kino.error("unavailable", e.message);
     }
   }
@@ -1541,14 +1541,14 @@ export async function resolve(ref) {
     try {
       url = decodeRef(parts.slice(1).join("~"));
     } catch {
-      throw kino.error("not_found", "URL de YourUpload inválida");
+      throw kino.error("not_found", "URL de YourUpload invÃ¡lida");
     }
     try {
       const cap = await kino.browser.capture(url, {
         headers: { Referer: HENTAILA_COM + "/" }
       });
       const media = cap?.media?.find(item => item.url);
-      if (!media) throw new Error("YourUpload no entregó el video");
+      if (!media) throw new Error("YourUpload no entregÃ³ el video");
       return {
         url: media.url,
         mime: media.mime || mimeOf(media.url),
@@ -1558,12 +1558,12 @@ export async function resolve(ref) {
         }
       };
     } catch (e) {
-      log("Falló YourUpload", e.message);
+      log("FallÃ³ YourUpload", e.message);
       throw kino.error("unavailable", e.message);
     }
   }
 
-  // Selección directa de Hentaila.tv.
+  // SelecciÃ³n directa de Hentaila.tv.
   if (parts[0] === "t" && parts[1]) {
     try {
       const stream = await resolveHentailaTv(
@@ -1576,12 +1576,12 @@ export async function resolve(ref) {
         label: "Hentaila TV"
       };
     } catch (e) {
-      log("Hentaila.tv falló", e.message);
+      log("Hentaila.tv fallÃ³", e.message);
       throw kino.error("unavailable", e.message);
     }
   }
 
-  // Episodios procedentes del catálogo de Hentaila.com.
+  // Episodios procedentes del catÃ¡logo de Hentaila.com.
   if (parts[0] === "he" && parts[1]) {
     const slug = parts[1];
     const num = Number(parts[2]) || 1;
@@ -1601,7 +1601,7 @@ export async function resolve(ref) {
         alternatives
       };
     } catch (comError) {
-      log("Hentaila.com falló", comError.message);
+      log("Hentaila.com fallÃ³", comError.message);
     }
 
     try {
@@ -1611,7 +1611,7 @@ export async function resolve(ref) {
         label: "Hentaila TV"
       };
     } catch (tvError) {
-      log("Hentaila.tv falló", tvError.message);
+      log("Hentaila.tv fallÃ³", tvError.message);
       throw kino.error(
         "unavailable",
         "No se pudo obtener el video desde ninguno de los reproductores"
@@ -1620,7 +1620,7 @@ export async function resolve(ref) {
   }
 
   if (parts[0] !== "v" || !parts[1]) {
-    throw kino.error("not_found", "Episodio inválido");
+    throw kino.error("not_found", "Episodio invÃ¡lido");
   }
 
   const slug = parts[1];
@@ -1650,10 +1650,10 @@ export async function resolve(ref) {
       alternatives
     };
   } catch (comError) {
-    log("Hentaila.com falló", comError.message);
+    log("Hentaila.com fallÃ³", comError.message);
   }
 
-// Si falla Hentaila.com, intenta Hentaila.tv automáticamente.
+// Si falla Hentaila.com, intenta Hentaila.tv automÃ¡ticamente.
 try {
   const stream = await resolveHentailaTv(slug, num);
 
@@ -1662,7 +1662,7 @@ try {
     label: "Hentaila TV"
   };
 } catch (tvError) {
-  log("Hentaila.tv falló: " + tvError.message);
+  log("Hentaila.tv fallÃ³: " + tvError.message);
 
   throw kino.error(
     "unavailable",
@@ -1673,7 +1673,7 @@ try {
 
 }
 
-// Caché de sesión: las filas del catálogo son ~52 KB y el estado tope es 64 KB
+// CachÃ© de sesiÃ³n: las filas del catÃ¡logo son ~52 KB y el estado tope es 64 KB
 let seriesEpisodesCache = new Map();
 let rowsCache = null;
 let genresCache = null;
@@ -1697,22 +1697,22 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
     ? studioItemsCache
     : (Array.isArray(state.studioItems) ? state.studioItems : []);
 
-  // Las filas viven en la caché de sesión: volver al catálogo no vuelve a pedirlas
+  // Las filas viven en la cachÃ© de sesiÃ³n: volver al catÃ¡logo no vuelve a pedirlas
   let rows = Array.isArray(state.rows) ? state.rows : rowsCache;
   if (!rows && section === 'catalog' && !state.selectedGenre && !state.searched) {
     try { rows = await home(); rowsCache = rows; } catch (e) { log('home en screen fallido', e.message); rows = []; }
   }
   rows = rows || [];
 
-  // Hero: primer ítem del primer rail
+  // Hero: primer Ã­tem del primer rail
   const heroItem = rows.length > 0 && Array.isArray(rows[0].items) && rows[0].items.length > 0
     ? rows[0].items[0] : null;
 
-  // ── body content ────────────────────────────────────────────────────────
+  // â”€â”€ body content â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   let bodyChildren = [];
 
   if (results.length > 0) {
-    // Resultados de búsqueda activos
+    // Resultados de bÃºsqueda activos
     bodyChildren = [
       { type: 'Row', padding: 16, gap: 8, children: [
         { type: 'Text', text: results.length + ' resultados', style: 'h4', flex: 1 },
@@ -1725,10 +1725,10 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       { type: 'emptyState',
         title: 'Sin resultados',
         titleEn: 'No results',
-        text: 'Prueba con otro término.',
+        text: 'Prueba con otro tÃ©rmino.',
         textEn: 'Try a different term.' },
       { type: 'Row', mainAxisAlignment: 'center', children: [
-        { type: 'TextButton', labelText: 'Limpiar búsqueda', labelTextEn: 'Clear search', onPressed: 'clear-search' }
+        { type: 'TextButton', labelText: 'Limpiar bÃºsqueda', labelTextEn: 'Clear search', onPressed: 'clear-search' }
       ]}
     ];
   } else if (section === 'catalog') {
@@ -1752,11 +1752,11 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
     }
   } else if (section === 'genres') {
     if (state.selectedGenre) {
-      // Vista interior de un género
+      // Vista interior de un gÃ©nero
       bodyChildren = [
         { type: 'Row', padding: 16, gap: 8, crossAxisAlignment: 'center', children: [
           { type: 'IconButton', icon: 'arrow_back', labelText: 'Volver', labelTextEn: 'Back', onPressed: 'back-genres' },
-          { type: 'Text', text: state.selectedGenreTitle || 'Género', style: 'h3', flex: 1 }
+          { type: 'Text', text: state.selectedGenreTitle || 'GÃ©nero', style: 'h3', flex: 1 }
         ]},
         ...(genreItems.length
           ? [{ type: 'list', columns: cols,
@@ -1766,16 +1766,16 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
                done: !state.genreHasMore }]
           : [state.genreLoadingMore
               ? { type: 'loading' }
-              : { type: 'emptyState', title: 'Sin títulos', titleEn: 'No titles',
-                  text: 'Este género no tiene contenido disponible.',
+              : { type: 'emptyState', title: 'Sin tÃ­tulos', titleEn: 'No titles',
+                  text: 'Este gÃ©nero no tiene contenido disponible.',
                   textEn: 'This genre has no content available.' }
             ]
         )
       ];
     } else if (genres.length > 0) {
-      // Géneros como lista normal: filas con el nombre, sin portadas
+      // GÃ©neros como lista normal: filas con el nombre, sin portadas
       bodyChildren = [
-        { type: 'Text', text: 'Explorar por género', textEn: 'Browse by genre',
+        { type: 'Text', text: 'Explorar por gÃ©nero', textEn: 'Browse by genre',
           style: 'h4', padding: 16 },
         { type: 'Column', gap: 0, children: genres.map(g => ({
             type: 'ListTile',
@@ -1787,11 +1787,11 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       ];
     } else if (state.genresError && state.genresTried) {
       bodyChildren = [{ type: 'errorState',
-        title: 'Error al cargar géneros', titleEn: 'Could not load genres',
+        title: 'Error al cargar gÃ©neros', titleEn: 'Could not load genres',
         text: 'Toca para reintentar.', textEn: 'Tap to retry.',
         onRetry: 'retry-genres' }];
     } else {
-      // La sección ya está pintada: el tick `hydrate-genres` trae la lista
+      // La secciÃ³n ya estÃ¡ pintada: el tick `hydrate-genres` trae la lista
       bodyChildren = [{ type: 'loading' }];
     }
 
@@ -1839,12 +1839,12 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
   }
 
 
-  // Mientras falten los géneros, un tick los pide y la pantalla ya muestra su sección
+  // Mientras falten los gÃ©neros, un tick los pide y la pantalla ya muestra su secciÃ³n
   const needsGenres = section === 'genres' && genres.length === 0 && !(state.genresTried === true && state.genresError === true);
   const needsStudios = section === 'studios' && studios.length === 0 && !(state.studiosTried === true && state.studiosError === true);
   const hydrationEvent = needsStudios ? 'hydrate-studios' : needsGenres ? 'hydrate-genres' : null;
 
-  // ── Scaffold con AppBar + NavigationBar ─────────────────────────────────
+  // â”€â”€ Scaffold con AppBar + NavigationBar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   return {
     type: 'Scaffold',
     ...(hydrationEvent ? { every: { ms: 1000, event: hydrationEvent } } : {}),
@@ -1864,8 +1864,8 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
         bottom: {
           type: 'tabs',
           tabs: [
-            { value: 'catalog', label: 'Catálogo' },
-            { value: 'genres', label: 'Géneros' },
+            { value: 'catalog', label: 'CatÃ¡logo' },
+            { value: 'genres', label: 'GÃ©neros' },
             { value: 'studios', label: 'Estudios' }
           ],
           value: section,
@@ -1884,8 +1884,8 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       value: section,
       onChanged: 'section',
       items: [
-        { key: 'catalog', icon: 'home',  label: 'Catálogo', labelEn: 'Catalog' },
-        { key: 'genres',  icon: 'list',  label: 'Géneros',  labelEn: 'Genres'  },
+        { key: 'catalog', icon: 'home',  label: 'CatÃ¡logo', labelEn: 'Catalog' },
+        { key: 'genres',  icon: 'list',  label: 'GÃ©neros',  labelEn: 'Genres'  },
         { key: 'studios', icon: 'list', label: 'Estudios', labelEn: 'Studios' }
       ]
     }
@@ -1901,7 +1901,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
             type: 'TextField',
             key: 'query',
             value: state.query || '',
-            hintText: 'Buscar títulos...',
+            hintText: 'Buscar tÃ­tulos...',
             hintTextEn: 'Search titles...',
             onChange: 'typed',
             onSubmit: 'search',
@@ -1932,7 +1932,7 @@ export async function screenEvent({ name, value, arg, state = {} }) {
   }
 
   if (name === 'section') {
-    // Cambia de sección al instante: si faltan datos, la pantalla pinta su spinner
+    // Cambia de secciÃ³n al instante: si faltan datos, la pantalla pinta su spinner
     const base = { ...state, section: value, results: [], searched: false, searchOpen: false,
                    selectedGenre: null, genreItems: [],
                    selectedStudio: null, studioItems: [] };
@@ -1946,7 +1946,7 @@ export async function screenEvent({ name, value, arg, state = {} }) {
     return { state: base };
   }
 
-  // Tick del screen (`every`): trae los géneros sin retener el cambio de sección
+  // Tick del screen (`every`): trae los gÃ©neros sin retener el cambio de secciÃ³n
   if (name === 'hydrate-genres') {
     if (Array.isArray(state.genres) && state.genres.length > 0) return null;
     try {
@@ -1954,7 +1954,7 @@ export async function screenEvent({ name, value, arg, state = {} }) {
       genresCache = genres;
       return { state: { ...state, genres, genresLoading: false, genresTried: true, genresError: false } };
     } catch (e) {
-      log('Carga de géneros fallida', e.message);
+      log('Carga de gÃ©neros fallida', e.message);
       return { state: { ...state, genresLoading: false, genresTried: true, genresError: true } };
     }
   }
@@ -1986,8 +1986,8 @@ export async function screenEvent({ name, value, arg, state = {} }) {
         }
       };
     } catch (e) {
-      log('Carga de género fallida', e.message);
-      return { toast: 'No se pudo cargar ese género.' };
+      log('Carga de gÃ©nero fallida', e.message);
+      return { toast: 'No se pudo cargar ese gÃ©nero.' };
     }
   }
 
@@ -2015,8 +2015,8 @@ export async function screenEvent({ name, value, arg, state = {} }) {
                  genreHasMore: page < result.totalPages, genreLoadingMore: false }
       };
     } catch (e) {
-      log('Carga de más títulos fallida', e.message);
-      return { state: { ...state, genreLoadingMore: false }, toast: 'No se pudieron cargar más títulos.' };
+      log('Carga de mÃ¡s tÃ­tulos fallida', e.message);
+      return { state: { ...state, genreLoadingMore: false }, toast: 'No se pudieron cargar mÃ¡s tÃ­tulos.' };
     }
   }
 
@@ -2193,7 +2193,7 @@ export async function screenEvent({ name, value, arg, state = {} }) {
 
   if (name === 'search') {
     const query = String(state.query || '').trim();
-    if (!query) return { toast: 'Escribe un título para buscar.' };
+    if (!query) return { toast: 'Escribe un tÃ­tulo para buscar.' };
     try {
       const found = await search({ q: query });
       return {
@@ -2202,17 +2202,17 @@ export async function screenEvent({ name, value, arg, state = {} }) {
     } catch {
       return {
         state: { ...state, searchOpen: false, results: [], searched: true },
-        toast: 'No se pudo completar la búsqueda.'
+        toast: 'No se pudo completar la bÃºsqueda.'
       };
     }
   }
 
-  // Fix #9: clear-search limpia estado y vuelve a catálogo
+  // Fix #9: clear-search limpia estado y vuelve a catÃ¡logo
   if (name === 'clear-search') {
     return { state: { ...state, results: [], searched: false, query: '', searchOpen: false, section: 'catalog' } };
   }
 
-  // "Ver ahora" del heroCard: abrir la ficha del título
+  // "Ver ahora" del heroCard: abrir la ficha del tÃ­tulo
   if (name === 'hero-open') {
     try {
       const item = JSON.parse(arg || '{}');
@@ -2224,7 +2224,7 @@ export async function screenEvent({ name, value, arg, state = {} }) {
       }
       log('hero-open sin ref o kind', String(arg || '').slice(0, 80));
     } catch (e) {
-      log('hero-open arg inválido', e.message);
+      log('hero-open arg invÃ¡lido', e.message);
     }
     return null;
   }
