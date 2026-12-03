@@ -799,6 +799,30 @@ export async function episodes(ref) {
     throw kino.error("not_found", "esa serie no tiene episodios");
   }
 
+  // Obtener miniaturas individuales desde la lista lateral de VeoHentai.
+  try {
+    const episodePageUrl = abs("/ver/" + slug + "-episodio-1/");
+    const episodePageHtml = await getText(episodePageUrl, BASE + "/");
+    const episodeLinkRe =
+      /<a\b[^>]*href\s*=\s*(["'])(?:https?:\/\/(?:www\.)?veohentai\.com)?\/ver\/([^"'\/\s?#]+)\1[^>]*>([\s\S]*?)<\/a>/gi;
+    let imageMatch;
+
+    while ((imageMatch = episodeLinkRe.exec(episodePageHtml))) {
+      const episode = splitEpisode(imageMatch[2]);
+      if (!episode) continue;
+
+      const target = list.find(item => item.number === episode.num);
+      if (!target) continue;
+
+      const poster = extractImage(imageMatch[3], episodePageUrl);
+      if (poster) target.poster = poster;
+    }
+
+    log("VeoHentai: miniaturas individuales asignadas");
+  } catch (e) {
+    log("VeoHentai miniaturas:", e.message);
+  }
+
   list.sort((a, b) => a.number - b.number);
 
   let overview = "";
@@ -1185,31 +1209,34 @@ async function searchHentailaCatalog(query) {
 }
 
 function parseHentailaEpisodes(html, slug, title) {
-  const re = /<a\b[^>]*href\s*=\s*(["'])\/media\/([^"'\/?#]+)\/(\d+)\/?\1[^>]*>([\s\S]*?)<\/a>/gi;
+  const articles = html.match(/<article\b[^>]*>[\s\S]*?<\/article>/gi) || [];
   const episodes = [];
   const seen = new Set();
-  let m;
 
-  while ((m = re.exec(html))) {
-    if (m[2] !== slug) continue;
+  for (const article of articles) {
+    const link = /<a\b[^>]*href\s*=\s*(["'])\/media\/([^"'\/?#]+)\/(\d+)\/?\1[^>]*>([\s\S]*?)<\/a>/i.exec(article);
 
-    const num = Number(m[3]);
+    if (!link || link[2] !== slug) continue;
+
+    const num = Number(link[3]);
     if (!num || seen.has(num)) continue;
     seen.add(num);
 
-    const nameM = /class=["'][^"']*sr-only[^"']*["'][^>]*>([\s\S]*?)<\/span>/i.exec(m[4]);
+    const nameM = /class=["'][^"']*sr-only[^"']*["'][^>]*>([\s\S]*?)<\/span>/i.exec(link[4]);
 
     episodes.push({
       season: 1,
       number: num,
       ref: "he~" + slug + "~" + num + "~" +
         encodeURIComponent(title).replace(/~/g, "%7E"),
-      title: clean(nameM?.[1] || "Episodio " + num, 200)
+      title: clean(nameM?.[1] || "Episodio " + num, 200),
+      poster: extractImage(article, HENTAILA_COM + "/")
     });
   }
 
   return episodes.sort((a, b) => a.number - b.number).slice(0, MAX_EPISODES);
 }
+
 
 async function resolveHentailaCom(slug, num, title) {
   let cleanSlug = String(slug).replace(/^\/+|\/+$/g, "");
