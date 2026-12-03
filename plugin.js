@@ -800,6 +800,7 @@ export async function episodes(ref) {
   }
 
   list.sort((a, b) => a.number - b.number);
+  list.push({ season: 99, number: 1, ref: 'dash-test', title: '[PRUEBA] HStream DASH 720p' });
 
   let overview = "";
   try {
@@ -1464,6 +1465,27 @@ async function resolveHentailaTv(slug, num) {
 
 export async function resolve(ref) {
   const parts = String(ref || "").split("~");
+  if (parts[0] === 'dash-test') {
+    return {
+      url: 'https://imoto-str.ane-h.xyz/2025/Sister.Breeder/E06/720/manifest.mpd',
+      mime: 'application/dash+xml',
+      headers: {
+        Referer: 'https://hstream.moe/',
+        'User-Agent': 'Mozilla/5.0'
+      },
+      label: 'HStream DASH 720p'
+    };
+  }
+
+
+  if (parts[0] === "dash-test") {
+    return {
+      url: "https://imoto-str.ane-h.xyz/2025/Sister.Breeder/E06/720/manifest.mpd",
+      mime: "application/dash+xml",
+      headers: { Referer: "https://hstream.moe/" },
+      label: "HStream DASH TEST"
+    };
+  }
 
   // Servidor alternativo de Hentaila.com.
   if (parts[0] === "p") {
@@ -1609,6 +1631,7 @@ export async function resolve(ref) {
   try {
     const stream = await resolveHentailaCom(slug, num, seriesTitle);
     const alternatives = (stream.alternatives || []).slice();
+    alternatives.push({ label: "HStream DASH (prueba 720p)", ref: "dash-test" });
 
     alternatives.push({
       label: "Hentaila.tv",
