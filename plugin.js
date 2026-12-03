@@ -1460,6 +1460,200 @@ async function resolveHentailaTv(slug, num) {
   };
 }
 
+async function findHentaiOnlineSeries(title) {
+  const base = "https://ver-hentai.online";
+  const words = hentailaWords(title);
+  if (!words.length) throw new Error("T?tulo vac?o");
+
+  let best = null;
+  const queries = [...new Set([title, words.slice(0, 2).join(" ")])];
+
+  for (const query of queries) {
+    const html = await getText(
+      base + "/dir-hentai/?search=" + encodeURIComponent(query),
+      base + "/"
+    );
+
+    const re = /href=["'](?:https:\/\/ver-hentai\.online)?\/infohentai\/([^"'?#]+\.html)/gi;
+    let m;
+
+    while ((m = re.exec(html))) {
+      const slug = m[1];
+      const start = html.lastIndexOf("<article", m.index);
+      const end = html.indexOf("</article>", m.index);
+      const card = start >= 0 && end >= 0
+        ? html.slice(start, end + 10)
+        : html.slice(Math.max(0, m.index - 500), m.index + 500);
+
+      const titleM = /<h[1-4]\b[^>]*>([\s\S]*?)<\/h[1-4]>/i.exec(card);
+      const candidate = clean(
+        titleM ? titleM[1].replace(/<[^>]+>/g, " ") : slug.replace(/[-.]/g, " "),
+        200
+      );
+
+      const candidateWords = hentailaWords(candidate);
+      if (!candidateWords.length) continue;
+
+      const matched = candidateWords.filter(w => words.includes(w)).length;
+      const score = matched / candidateWords.length;
+
+      if (!best || score > best.score) {
+        best = {
+          url: base + "/infohentai/" + slug,
+          score,
+          title: candidate
+        };
+      }
+    }
+
+    if (best && best.score >= 0.6) break;
+  }
+
+  if (!best || best.score < 0.6) {
+    throw new Error("Serie no encontrada en Hentai.online");
+  }
+
+  log("Hentai.online: serie encontrada: " + best.title);
+  return best.url;
+}
+
+async function resolveHentaiOnline(title, num) {
+  const base = "https://ver-hentai.online";
+  const seriesUrl = await findHentaiOnlineSeries(title);
+  const html = await getText(seriesUrl, base + "/");
+
+  const re = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let match;
+  let episodes = null;
+
+  while ((match = re.exec(html))) {
+    try {
+      const data = JSON.parse(match[1]);
+      const items = Array.isArray(data) ? data : [data];
+
+      for (const item of items) {
+        if (item && Array.isArray(item.episode)) {
+          episodes = item.episode;
+          break;
+        }
+      }
+    } catch {}
+
+    if (episodes) break;
+  }
+
+  if (!episodes) throw new Error("No se encontraron episodios");
+
+  const episode = episodes.find(e => Number(e.episodeNumber) === Number(num));
+  if (!episode || !episode.url) {
+    throw new Error("Episodio no encontrado en Hentai.online");
+  }
+
+  const episodeUrl = new URL(episode.url, seriesUrl);
+  if (episodeUrl.protocol !== "https:" || episodeUrl.hostname !== "ver-hentai.online") {
+    throw new Error("URL de episodio no v?lida");
+  }
+
+  const episodeHtml = await getText(episodeUrl.href, seriesUrl);
+  const voeM = /href=["'](https:\/\/(?:[\w-]+\.)*voe\.sx\/[^"'<>]+)["']/i.exec(episodeHtml);
+
+  if (!voeM) throw new Error("No se encontr? el reproductor VOE");
+
+  const stream = await fromVoeOnline(voeM[1].replace(/&amp;/g, "&"));
+
+  const check = await kino.fetch(stream.url, {
+    headers: { ...stream.headers, Range: "bytes=0-0" },
+    maxBytes: 1,
+    timeoutMs: TIMEOUT
+  });
+
+  if (!check.ok) throw new Error("El video VOE no est? disponible");
+
+  return stream;
+}
+
+async function fromVoeOnline(url) {
+  const initial = new URL(url);
+  const idM = /^\/(?:e\/)?([a-z0-9]+)\/?$/i.exec(initial.pathname);
+
+  if (initial.protocol !== "https:" || !idM) {
+    throw new Error("ID de VOE Online inv?lido");
+  }
+
+  const id = idM[1];
+  let pageUrl = initial.href;
+  let blobM = null;
+  const visited = new Set();
+
+  for (let i = 0; i < 10; i++) {
+    if (visited.has(pageUrl)) throw new Error("VOE Online: ciclo de redirecciones");
+    visited.add(pageUrl);
+
+    const html = await getText(pageUrl, new URL(pageUrl).origin + "/");
+
+    blobM =
+      /<script type="application\/json">\s*(\[[\s\S]*?\])\s*<\/script>/i.exec(html);
+
+    if (blobM) break;
+
+    const redirectM =
+      /(?:window\.)?location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/i.exec(html);
+
+    if (!redirectM) throw new Error("VOE Online no entreg? datos ni redirecci?n");
+
+    const nextUrl = new URL(redirectM[1], pageUrl);
+    const nextId = /^\/(?:e\/)?([a-z0-9]+)\/?$/i.exec(nextUrl.pathname);
+
+    if (nextUrl.protocol !== "https:" || !nextId || nextId[1].toLowerCase() !== id.toLowerCase()) {
+      throw new Error("VOE Online: redirecci?n no v?lida");
+    }
+
+    pageUrl = nextUrl.href;
+  }
+
+  if (!blobM) throw new Error("VOE Online: demasiadas redirecciones");
+
+  const list = JSON.parse(blobM[1]);
+  const encoded = Array.isArray(list) ? list[0] : null;
+  if (typeof encoded !== "string") throw new Error("Datos VOE Online inv?lidos");
+
+  const clean1 = rot13(encoded).replace(/@\$|#&|!!|%\?|\^\^|~@|\*\~/g, "");
+  let step1;
+
+  try {
+    step1 = atob(clean1);
+  } catch {
+    throw new Error("VOE Online: falla Base64 inicial");
+  }
+
+  let shifted = "";
+  for (let i = 0; i < step1.length; i++) {
+    shifted += String.fromCharCode(step1.charCodeAt(i) - 3);
+  }
+
+  const reversed = shifted.split("").reverse().join("");
+  let decoded;
+
+  try {
+    decoded = atob(reversed.replace(/^=+/, ""));
+  } catch {
+    throw new Error("VOE Online: falla Base64 final");
+  }
+
+  const json = JSON.parse(decoded);
+  const file = json.source || json.direct_access_url;
+
+  if (!file || !/^https?:\/\//i.test(file)) {
+    throw new Error("VOE Online no entreg? el archivo");
+  }
+
+  return {
+    url: file,
+    mime: mimeOf(file),
+    headers: { Referer: pageUrl }
+  };
+}
+
 // ---- resolución Kino --------------------------------------------------------
 
 export async function resolve(ref) {
@@ -1627,18 +1821,17 @@ export async function resolve(ref) {
 // Si falla Hentaila.com, intenta Hentaila.tv automáticamente.
 try {
   const stream = await resolveHentailaTv(slug, num);
-
-  return {
-    ...stream,
-    label: "Hentaila TV"
-  };
+  return { ...stream, label: "Hentaila TV" };
 } catch (tvError) {
   log("Hentaila.tv falló: " + tvError.message);
+}
 
-  throw kino.error(
-    "unavailable",
-    "No se pudo obtener el video desde ninguno de los reproductores"
-  );
+try {
+  const stream = await resolveHentaiOnline(seriesTitle, num);
+  return { ...stream, label: "Hentai Online" };
+} catch (onlineError) {
+  log("Hentai.online falló: " + onlineError.message);
+  throw kino.error("unavailable", "No se pudo obtener el video desde ninguno de los reproductores");
 }
 
 
