@@ -1473,7 +1473,13 @@ export async function resolve(ref) {
         Referer: 'https://hstream.moe/',
         'User-Agent': 'Mozilla/5.0'
       },
-      label: 'HStream DASH 720p'
+      label: 'HStream DASH 720p',
+      subtitles: [{
+        url: 'https://oppai-str.shoujo-h.org/2025/Sister.Breeder/E06/eng.ass',
+        lang: 'en',
+        label: 'English',
+        format: 'ass'
+      }]
     };
   }
 
