@@ -486,7 +486,7 @@ export async function search(query) {
     }
   }
 
-  // Catálogo combinado: VeoHentai + Hentaila.com
+  // CatÃ¡logo combinado: VeoHentai + Hentaila.com
   let hentailaResponded = false;
   const hentailaSeen = new Set();
 
@@ -1360,33 +1360,48 @@ async function resolveHStream(seriesTitle, num) {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-  const normalizedTitle = normalize(title);
-  const titleWords = normalizedTitle.split(/\s+/).filter(Boolean);
-  const combinedTerms = titleWords.slice(0, -1).map((word, i) => word + titleWords[i + 1]).filter(term => term.length >= 6);
-  const queryTerms = [...new Set([title, title.replace(/[-_]+/g, " "), normalizedTitle, ...titleWords.filter(word => word.length >= 5), ...combinedTerms].map(value => value.trim()).filter(Boolean))];
+  const queryTerms = [...new Set([
+    title,
+    title.replace(/[-_]+/g, " "),
+    normalize(title)
+  ].map(value => value.trim()).filter(Boolean))];
+
   const candidates = new Map();
   for (const term of queryTerms) {
-    const html = await getText(base + "/search?search=" + encodeURIComponent(term) + "&page=1", base + "/");
+    const searchUrl = base + "/search?search=" + encodeURIComponent(term) + "&page=1";
+    const html = await getText(searchUrl, base + "/");
     const cards = html.matchAll(/<div\s+wire:key="episode-(\d+)"[^>]*>([\s\S]*?)(?=<div\s+wire:key="episode-\d+"|$)/gi);
     for (const card of cards) candidates.set(card[1], card[2]);
   }
-  const wantedTokens = [...new Set(titleWords)], wantedCompact = normalizedTitle.replace(/\s+/g, "");
+
+  const wantedTokens = [...new Set(normalize(title).split(/\s+/).filter(Boolean))];
   let bestMatch = null;
+
   for (const block of candidates.values()) {
-    const heading = block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i), link = block.match(/<a[^>]+href="([^"]+)"/i);
+    const heading = block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i);
+    const link = block.match(/<a[^>]+href="([^"]+)"/i);
     if (!heading || !link) continue;
-    const cardTitle = heading[1].replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").trim();
+
+    const cardTitle = heading[1].replace(/<[^>]+>/g, " ")
+      .replace(/&amp;/g, "&").trim();
     const numberMatch = cardTitle.match(/(?:-|episode|episodio)\s*0*(\d+)\s*$/i);
     if (!numberMatch || Number(numberMatch[1]) !== episodeNumber) continue;
-    const seriesPart = cardTitle.replace(/(?:-|episode|episodio)\s*0*\d+\s*$/i, "").trim(), normalizedFound = normalize(seriesPart);
-    const foundTokens = new Set(normalizedFound.split(/\s+/).filter(Boolean)), foundCompact = normalizedFound.replace(/\s+/g, "");
+
+    const seriesPart = cardTitle.replace(/(?:-|episode|episodio)\s*0*\d+\s*$/i, "").trim();
+    const foundTokens = new Set(normalize(seriesPart).split(/\s+/).filter(Boolean));
     const matched = wantedTokens.filter(token => foundTokens.has(token)).length;
-    const score = foundCompact === wantedCompact ? 1 : (wantedTokens.length ? matched / wantedTokens.length : 0);
-    if (score < (wantedTokens.length >= 4 ? 0.75 : 1)) continue;
-    if (!bestMatch || score > bestMatch.score) bestMatch = { url: new URL(link[1], base).href, title: seriesPart, score };
+    const score = wantedTokens.length ? matched / wantedTokens.length : 0;
+    const minimumScore = wantedTokens.length >= 4 ? 0.75 : 1;
+    if (score < minimumScore) continue;
+
+    if (!bestMatch || score > bestMatch.score) {
+      bestMatch = { url: new URL(link[1], base).href, title: seriesPart, score };
+    }
   }
+
   const episodeUrl = bestMatch ? bestMatch.url : "";
   if (bestMatch) log("HStream búsqueda:", bestMatch.title, "similitud", bestMatch.score.toFixed(2));
+
   if (!episodeUrl) throw new Error("HStream no encontró el episodio " + episodeNumber);
 
   const page = await getText(episodeUrl, base + "/");
@@ -1436,10 +1451,12 @@ async function resolveHStream(seriesTitle, num) {
           format: "vtt"
         }];
         try {
-          const tv = await resolveHentailaTv("", episodeNumber, title);
-          if (tv.subtitles && tv.subtitles.length) subtitles = [...tv.subtitles, ...subtitles];
+          const tv = await resolveHentailaTv("", episodeNumber, title, true);
+          if (tv.subtitles && tv.subtitles.length) {
+            subtitles = [...tv.subtitles, ...subtitles];
+          }
         } catch (e) {
-          log("HStream: subtítulo español no disponible:", e.message);
+          log("HStream: subtitulo español no disponible:", e.message);
         }
         return {
           url: videoUrl,
@@ -1447,7 +1464,7 @@ async function resolveHStream(seriesTitle, num) {
           label: quality === "2160" ? "HStream DASH 4K" : "HStream DASH 1080p48",
           headers: { Referer: episodeUrl, "User-Agent": "Mozilla/5.0" },
           subtitles
-};
+        };
       } catch (e) {
         log("HStream " + quality + " no disponible:", e.message);
       }
@@ -1456,7 +1473,7 @@ async function resolveHStream(seriesTitle, num) {
   throw new Error("HStream no pudo reproducir en 4K ni 1080p48");
 }
 
-async function resolveHentailaTv(slug, num, seriesTitle) {
+async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
   let resolvedSlug = String(slug || "").replace(/\/+$/, "");
   if (seriesTitle && String(seriesTitle).trim()) {
     try {
@@ -1568,6 +1585,17 @@ async function resolveHentailaTv(slug, num, seriesTitle) {
 
   if (!source) {
     throw new Error("Hentaila.tv no entrego el video");
+  }
+
+  if (subtitleOnly) {
+    return {
+      subtitles: [{
+        url: new URL("s/es.vtt", source.src).href,
+        lang: "es",
+        label: "Español Latam",
+        format: "vtt"
+      }]
+    };
   }
 
   let videoUrl = source.src;
@@ -1884,10 +1912,10 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       { type: 'emptyState',
         title: 'Sin resultados',
         titleEn: 'No results',
-        text: 'Prueba con otro término.',
+        text: 'Prueba con otro tÃ©rmino.',
         textEn: 'Try a different term.' },
       { type: 'Row', mainAxisAlignment: 'center', children: [
-        { type: 'TextButton', labelText: 'Limpiar búsqueda', labelTextEn: 'Clear search', onPressed: 'clear-search' }
+        { type: 'TextButton', labelText: 'Limpiar bÃºsqueda', labelTextEn: 'Clear search', onPressed: 'clear-search' }
       ]}
     ];
   } else if (section === 'catalog') {
@@ -1915,7 +1943,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       bodyChildren = [
         { type: 'Row', padding: 16, gap: 8, crossAxisAlignment: 'center', children: [
           { type: 'IconButton', icon: 'arrow_back', labelText: 'Volver', labelTextEn: 'Back', onPressed: 'back-genres' },
-          { type: 'Text', text: state.selectedGenreTitle || 'Género', style: 'h3', flex: 1 }
+          { type: 'Text', text: state.selectedGenreTitle || 'GÃ©nero', style: 'h3', flex: 1 }
         ]},
         ...(genreItems.length
           ? [{ type: 'list', columns: cols,
@@ -1932,9 +1960,9 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
         )
       ];
     } else if (genres.length > 0) {
-      // Géneros como lista normal: filas con el nombre, sin portadas
+      // GÃ©neros como lista normal: filas con el nombre, sin portadas
       bodyChildren = [
-        { type: 'Text', text: 'Explorar por género', textEn: 'Browse by genre',
+        { type: 'Text', text: 'Explorar por gÃ©nero', textEn: 'Browse by genre',
           style: 'h4', padding: 16 },
         { type: 'Column', gap: 0, children: genres.map(g => ({
             type: 'ListTile',
@@ -2023,8 +2051,8 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
         bottom: {
           type: 'tabs',
           tabs: [
-            { value: 'catalog', label: 'Catálogo' },
-            { value: 'genres', label: 'Géneros' },
+            { value: 'catalog', label: 'CatÃ¡logo' },
+            { value: 'genres', label: 'GÃ©neros' },
             { value: 'studios', label: 'Estudios' }
           ],
           value: section,
@@ -2043,8 +2071,8 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       value: section,
       onChanged: 'section',
       items: [
-        { key: 'catalog', icon: 'home',  label: 'Catálogo', labelEn: 'Catalog' },
-        { key: 'genres',  icon: 'list',  label: 'Géneros',  labelEn: 'Genres'  },
+        { key: 'catalog', icon: 'home',  label: 'CatÃ¡logo', labelEn: 'Catalog' },
+        { key: 'genres',  icon: 'list',  label: 'GÃ©neros',  labelEn: 'Genres'  },
         { key: 'studios', icon: 'list', label: 'Estudios', labelEn: 'Studios' }
       ]
     }
@@ -2060,7 +2088,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
             type: 'TextField',
             key: 'query',
             value: state.query || '',
-            hintText: 'Buscar títulos...',
+            hintText: 'Buscar tÃ­tulos...',
             hintTextEn: 'Search titles...',
             onChange: 'typed',
             onSubmit: 'search',
