@@ -1447,35 +1447,10 @@ async function resolveHStream(seriesTitle, num) {
 }
 
 async function resolveHentailaTv(slug, num, seriesTitle) {
-  let resolvedSlug = slug;
-
-  if (seriesTitle && String(seriesTitle).trim()) {
-    try {
-      const searchUrl =
-        HENTAILA_TV + "/?s=" + encodeURIComponent(String(seriesTitle).trim());
-      const searchHtml = await getText(searchUrl, HENTAILA_TV + "/");
-      const linkRe = /href=["']([^"']*\/ver\/[^"']+)["']/gi;
-      let match;
-
-      while ((match = linkRe.exec(searchHtml))) {
-        try {
-          const candidateUrl = new URL(match[1], HENTAILA_TV);
-          const candidateMatch = candidateUrl.pathname.match(/^\/ver\/([^/]+)\/?$/);
-          if (candidateMatch) {
-            resolvedSlug = candidateMatch[1];
-            break;
-          }
-        } catch {}
-      }
-    } catch (e) {
-      log("Búsqueda Hentaila.tv falló; se conserva slug original", e.message);
-    }
-  }
-
   const pageUrl =
     HENTAILA_TV +
     "/ver/" +
-    resolvedSlug.replace(/\/+$/, "") +
+    slug.replace(/\/+$/, "") +
     "/episodio-" +
     (Number(num) || 1) +
     "/";
