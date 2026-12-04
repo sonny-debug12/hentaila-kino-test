@@ -1446,7 +1446,7 @@ async function resolveHStream(seriesTitle, num) {
   throw new Error("HStream no pudo reproducir en 4K ni 1080p48");
 }
 
-async function resolveHentailaTv(slug, num, seriesTitle) {
+async function resolveHentailaTv(slug, num) {
   const pageUrl =
     HENTAILA_TV +
     "/ver/" +
@@ -1648,12 +1648,9 @@ export async function resolve(ref) {
   // SelecciÃ³n directa de Hentaila.tv.
   if (parts[0] === "t" && parts[1]) {
     try {
-      let seriesTitle = "";
-      try { seriesTitle = parts[3] ? Buffer.from(parts.slice(3).join("~"), "base64url").toString("utf8") : ""; } catch {}
       const stream = await resolveHentailaTv(
         parts[1],
-        Number(parts[2]) || 1,
-        seriesTitle
+        Number(parts[2]) || 1
       );
 
       return {
@@ -1736,7 +1733,7 @@ export async function resolve(ref) {
     const alternatives = (stream.alternatives || []).slice();
     alternatives.push({
       label: "Hentaila.tv",
-      ref: "t~" + slug + "~" + num + "~" + Buffer.from(String(seriesTitle || slug.replace(/-/g, " ")), "utf8").toString("base64url")
+      ref: "t~" + slug + "~" + num
     });
     alternatives.push({
       label: "HStream",
