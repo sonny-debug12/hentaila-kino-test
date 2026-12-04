@@ -1360,48 +1360,33 @@ async function resolveHStream(seriesTitle, num) {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-  const queryTerms = [...new Set([
-    title,
-    title.replace(/[-_]+/g, " "),
-    normalize(title)
-  ].map(value => value.trim()).filter(Boolean))];
-
+  const normalizedTitle = normalize(title);
+  const titleWords = normalizedTitle.split(/\s+/).filter(Boolean);
+  const combinedTerms = titleWords.slice(0, -1).map((word, i) => word + titleWords[i + 1]).filter(term => term.length >= 6);
+  const queryTerms = [...new Set([title, title.replace(/[-_]+/g, " "), normalizedTitle, ...titleWords.filter(word => word.length >= 5), ...combinedTerms].map(value => value.trim()).filter(Boolean))];
   const candidates = new Map();
   for (const term of queryTerms) {
-    const searchUrl = base + "/search?search=" + encodeURIComponent(term) + "&page=1";
-    const html = await getText(searchUrl, base + "/");
+    const html = await getText(base + "/search?search=" + encodeURIComponent(term) + "&page=1", base + "/");
     const cards = html.matchAll(/<div\s+wire:key="episode-(\d+)"[^>]*>([\s\S]*?)(?=<div\s+wire:key="episode-\d+"|$)/gi);
     for (const card of cards) candidates.set(card[1], card[2]);
   }
-
-  const wantedTokens = [...new Set(normalize(title).split(/\s+/).filter(Boolean))];
+  const wantedTokens = [...new Set(titleWords)], wantedCompact = normalizedTitle.replace(/\s+/g, "");
   let bestMatch = null;
-
   for (const block of candidates.values()) {
-    const heading = block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i);
-    const link = block.match(/<a[^>]+href="([^"]+)"/i);
+    const heading = block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i), link = block.match(/<a[^>]+href="([^"]+)"/i);
     if (!heading || !link) continue;
-
-    const cardTitle = heading[1].replace(/<[^>]+>/g, " ")
-      .replace(/&amp;/g, "&").trim();
+    const cardTitle = heading[1].replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").trim();
     const numberMatch = cardTitle.match(/(?:-|episode|episodio)\s*0*(\d+)\s*$/i);
     if (!numberMatch || Number(numberMatch[1]) !== episodeNumber) continue;
-
-    const seriesPart = cardTitle.replace(/(?:-|episode|episodio)\s*0*\d+\s*$/i, "").trim();
-    const foundTokens = new Set(normalize(seriesPart).split(/\s+/).filter(Boolean));
+    const seriesPart = cardTitle.replace(/(?:-|episode|episodio)\s*0*\d+\s*$/i, "").trim(), normalizedFound = normalize(seriesPart);
+    const foundTokens = new Set(normalizedFound.split(/\s+/).filter(Boolean)), foundCompact = normalizedFound.replace(/\s+/g, "");
     const matched = wantedTokens.filter(token => foundTokens.has(token)).length;
-    const score = wantedTokens.length ? matched / wantedTokens.length : 0;
-    const minimumScore = wantedTokens.length >= 4 ? 0.75 : 1;
-    if (score < minimumScore) continue;
-
-    if (!bestMatch || score > bestMatch.score) {
-      bestMatch = { url: new URL(link[1], base).href, title: seriesPart, score };
-    }
+    const score = foundCompact === wantedCompact ? 1 : (wantedTokens.length ? matched / wantedTokens.length : 0);
+    if (score < (wantedTokens.length >= 4 ? 0.75 : 1)) continue;
+    if (!bestMatch || score > bestMatch.score) bestMatch = { url: new URL(link[1], base).href, title: seriesPart, score };
   }
-
   const episodeUrl = bestMatch ? bestMatch.url : "";
   if (bestMatch) log("HStream búsqueda:", bestMatch.title, "similitud", bestMatch.score.toFixed(2));
-
   if (!episodeUrl) throw new Error("HStream no encontró el episodio " + episodeNumber);
 
   const page = await getText(episodeUrl, base + "/");
