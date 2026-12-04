@@ -432,7 +432,7 @@ function catalogItems(cards) {
   return result;
 }
 
-// ---- bÃºsqueda --------------------------------------------------------------
+// ---- búsqueda --------------------------------------------------------------
 
 export async function search(query) {
   await null;
@@ -467,7 +467,7 @@ export async function search(query) {
           BASE + "/"
         );
       } catch (e) {
-        log("bÃºsqueda fallida", term, e.message);
+        log("búsqueda fallida", term, e.message);
         return null;
       }
     })
@@ -486,7 +486,7 @@ export async function search(query) {
     }
   }
 
-  // CatÃ¡logo combinado: VeoHentai + Hentaila.com
+  // Catálogo combinado: VeoHentai + Hentaila.com
   let hentailaResponded = false;
   const hentailaSeen = new Set();
 
@@ -1899,7 +1899,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
   let bodyChildren = [];
 
   if (results.length > 0) {
-    // Resultados de bÃºsqueda activos
+    // Resultados de búsqueda activos
     bodyChildren = [
       { type: 'Row', padding: 16, gap: 8, children: [
         { type: 'Text', text: results.length + ' resultados', style: 'h4', flex: 1 },
@@ -1912,10 +1912,10 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       { type: 'emptyState',
         title: 'Sin resultados',
         titleEn: 'No results',
-        text: 'Prueba con otro tÃ©rmino.',
+        text: 'Prueba con otro término.',
         textEn: 'Try a different term.' },
       { type: 'Row', mainAxisAlignment: 'center', children: [
-        { type: 'TextButton', labelText: 'Limpiar bÃºsqueda', labelTextEn: 'Clear search', onPressed: 'clear-search' }
+        { type: 'TextButton', labelText: 'Limpiar búsqueda', labelTextEn: 'Clear search', onPressed: 'clear-search' }
       ]}
     ];
   } else if (section === 'catalog') {
@@ -1939,11 +1939,11 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
     }
   } else if (section === 'genres') {
     if (state.selectedGenre) {
-      // Vista interior de un gÃ©nero
+      // Vista interior de un género
       bodyChildren = [
         { type: 'Row', padding: 16, gap: 8, crossAxisAlignment: 'center', children: [
           { type: 'IconButton', icon: 'arrow_back', labelText: 'Volver', labelTextEn: 'Back', onPressed: 'back-genres' },
-          { type: 'Text', text: state.selectedGenreTitle || 'GÃ©nero', style: 'h3', flex: 1 }
+          { type: 'Text', text: state.selectedGenreTitle || 'Género', style: 'h3', flex: 1 }
         ]},
         ...(genreItems.length
           ? [{ type: 'list', columns: cols,
@@ -1953,16 +1953,16 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
                done: !state.genreHasMore }]
           : [state.genreLoadingMore
               ? { type: 'loading' }
-              : { type: 'emptyState', title: 'Sin tÃ­tulos', titleEn: 'No titles',
-                  text: 'Este gÃ©nero no tiene contenido disponible.',
+              : { type: 'emptyState', title: 'Sin títulos', titleEn: 'No titles',
+                  text: 'Este género no tiene contenido disponible.',
                   textEn: 'This genre has no content available.' }
             ]
         )
       ];
     } else if (genres.length > 0) {
-      // GÃ©neros como lista normal: filas con el nombre, sin portadas
+      // Géneros como lista normal: filas con el nombre, sin portadas
       bodyChildren = [
-        { type: 'Text', text: 'Explorar por gÃ©nero', textEn: 'Browse by genre',
+        { type: 'Text', text: 'Explorar por género', textEn: 'Browse by genre',
           style: 'h4', padding: 16 },
         { type: 'Column', gap: 0, children: genres.map(g => ({
             type: 'ListTile',
@@ -1974,7 +1974,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       ];
     } else if (state.genresError && state.genresTried) {
       bodyChildren = [{ type: 'errorState',
-        title: 'Error al cargar gÃ©neros', titleEn: 'Could not load genres',
+        title: 'Error al cargar géneros', titleEn: 'Could not load genres',
         text: 'Toca para reintentar.', textEn: 'Tap to retry.',
         onRetry: 'retry-genres' }];
     } else {
@@ -2026,7 +2026,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
   }
 
 
-  // Mientras falten los gÃ©neros, un tick los pide y la pantalla ya muestra su secciÃ³n
+  // Mientras falten los géneros, un tick los pide y la pantalla ya muestra su secciÃ³n
   const needsGenres = section === 'genres' && genres.length === 0 && !(state.genresTried === true && state.genresError === true);
   const needsStudios = section === 'studios' && studios.length === 0 && !(state.studiosTried === true && state.studiosError === true);
   const hydrationEvent = needsStudios ? 'hydrate-studios' : needsGenres ? 'hydrate-genres' : null;
@@ -2051,8 +2051,8 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
         bottom: {
           type: 'tabs',
           tabs: [
-            { value: 'catalog', label: 'CatÃ¡logo' },
-            { value: 'genres', label: 'GÃ©neros' },
+            { value: 'catalog', label: 'Catálogo' },
+            { value: 'genres', label: 'Géneros' },
             { value: 'studios', label: 'Estudios' }
           ],
           value: section,
@@ -2071,8 +2071,8 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       value: section,
       onChanged: 'section',
       items: [
-        { key: 'catalog', icon: 'home',  label: 'CatÃ¡logo', labelEn: 'Catalog' },
-        { key: 'genres',  icon: 'list',  label: 'GÃ©neros',  labelEn: 'Genres'  },
+        { key: 'catalog', icon: 'home',  label: 'Catálogo', labelEn: 'Catalog' },
+        { key: 'genres',  icon: 'list',  label: 'Géneros',  labelEn: 'Genres'  },
         { key: 'studios', icon: 'list', label: 'Estudios', labelEn: 'Studios' }
       ]
     }
@@ -2088,7 +2088,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
             type: 'TextField',
             key: 'query',
             value: state.query || '',
-            hintText: 'Buscar tÃ­tulos...',
+            hintText: 'Buscar títulos...',
             hintTextEn: 'Search titles...',
             onChange: 'typed',
             onSubmit: 'search',
@@ -2133,7 +2133,7 @@ export async function screenEvent({ name, value, arg, state = {} }) {
     return { state: base };
   }
 
-  // Tick del screen (`every`): trae los gÃ©neros sin retener el cambio de secciÃ³n
+  // Tick del screen (`every`): trae los géneros sin retener el cambio de secciÃ³n
   if (name === 'hydrate-genres') {
     if (Array.isArray(state.genres) && state.genres.length > 0) return null;
     try {
@@ -2141,7 +2141,7 @@ export async function screenEvent({ name, value, arg, state = {} }) {
       genresCache = genres;
       return { state: { ...state, genres, genresLoading: false, genresTried: true, genresError: false } };
     } catch (e) {
-      log('Carga de gÃ©neros fallida', e.message);
+      log('Carga de géneros fallida', e.message);
       return { state: { ...state, genresLoading: false, genresTried: true, genresError: true } };
     }
   }
@@ -2173,8 +2173,8 @@ export async function screenEvent({ name, value, arg, state = {} }) {
         }
       };
     } catch (e) {
-      log('Carga de gÃ©nero fallida', e.message);
-      return { toast: 'No se pudo cargar ese gÃ©nero.' };
+      log('Carga de género fallida', e.message);
+      return { toast: 'No se pudo cargar ese género.' };
     }
   }
 
@@ -2202,8 +2202,8 @@ export async function screenEvent({ name, value, arg, state = {} }) {
                  genreHasMore: page < result.totalPages, genreLoadingMore: false }
       };
     } catch (e) {
-      log('Carga de mÃ¡s tÃ­tulos fallida', e.message);
-      return { state: { ...state, genreLoadingMore: false }, toast: 'No se pudieron cargar mÃ¡s tÃ­tulos.' };
+      log('Carga de mÃ¡s títulos fallida', e.message);
+      return { state: { ...state, genreLoadingMore: false }, toast: 'No se pudieron cargar mÃ¡s títulos.' };
     }
   }
 
@@ -2389,7 +2389,7 @@ export async function screenEvent({ name, value, arg, state = {} }) {
     } catch {
       return {
         state: { ...state, searchOpen: false, results: [], searched: true },
-        toast: 'No se pudo completar la bÃºsqueda.'
+        toast: 'No se pudo completar la búsqueda.'
       };
     }
   }
@@ -2411,7 +2411,7 @@ export async function screenEvent({ name, value, arg, state = {} }) {
       }
       log('hero-open sin ref o kind', String(arg || '').slice(0, 80));
     } catch (e) {
-      log('hero-open arg invÃ¡lido', e.message);
+      log('hero-open arg invalido', e.message);
     }
     return null;
   }
