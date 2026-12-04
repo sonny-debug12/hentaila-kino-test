@@ -1446,11 +1446,27 @@ async function resolveHStream(seriesTitle, num) {
   throw new Error("HStream no pudo reproducir en 4K ni 1080p48");
 }
 
-async function resolveHentailaTv(slug, num) {
+async function resolveHentailaTv(slug, num, seriesTitle) {
+  let resolvedSlug = String(slug || "").replace(/\/+$/, "");
+  if (seriesTitle && String(seriesTitle).trim()) {
+    try {
+      const searchUrl = HENTAILA_TV + "/?s=" + encodeURIComponent(String(seriesTitle).trim());
+      const searchHtml = await getText(searchUrl, HENTAILA_TV + "/");
+      const re = /href=["']([^"']+)["']/gi;
+      let m;
+      while ((m = re.exec(searchHtml))) {
+        try {
+          const u = new URL(m[1], HENTAILA_TV);
+          const found = u.pathname.match(/^\/ver\/([^/]+)\/?$/);
+          if (found) { resolvedSlug = found[1]; break; }
+        } catch {}
+      }
+    } catch (e) { log("Búsqueda Hentaila.tv falló; se conserva slug original", e.message); }
+  }
   const pageUrl =
     HENTAILA_TV +
     "/ver/" +
-    slug.replace(/\/+$/, "") +
+    resolvedSlug +
     "/episodio-" +
     (Number(num) || 1) +
     "/";
@@ -1648,9 +1664,14 @@ export async function resolve(ref) {
   // SelecciÃ³n directa de Hentaila.tv.
   if (parts[0] === "t" && parts[1]) {
     try {
+      let seriesTitle = "";
+      try {
+        seriesTitle = parts[3] ? decodeURIComponent(parts.slice(3).join("~")) : "";
+      } catch {}
       const stream = await resolveHentailaTv(
         parts[1],
-        Number(parts[2]) || 1
+        Number(parts[2]) || 1,
+        seriesTitle
       );
 
       return {
@@ -1733,7 +1754,7 @@ export async function resolve(ref) {
     const alternatives = (stream.alternatives || []).slice();
     alternatives.push({
       label: "Hentaila.tv",
-      ref: "t~" + slug + "~" + num
+      ref: "t~" + slug + "~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
     });
     alternatives.push({
       label: "HStream",
@@ -1751,7 +1772,7 @@ export async function resolve(ref) {
 
 // Si falla Hentaila.com, intenta Hentaila.tv automÃ¡ticamente.
 try {
-  const stream = await resolveHentailaTv(slug, num);
+  const stream = await resolveHentailaTv(slug, num, seriesTitle);
   return {
     ...stream,
     label: "Hentaila TV",
