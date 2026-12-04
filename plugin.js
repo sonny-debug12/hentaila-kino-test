@@ -1560,6 +1560,16 @@ async function resolveHentailaTv(slug, num, seriesTitle) {
     throw new Error("Hentaila.tv no entrego el video");
   }
 
+  try {
+    const manifestText = await getText(source.src, pageUrl);
+    const manifestLines = manifestText.split(/\r?\n/).filter(line =>
+      /#EXT-X-MEDIA|#EXT-X-STREAM-INF|\.m3u8|\.vtt/i.test(line)
+    );
+    console.log("HENTAILA_TV_HLS_TRACKS", manifestLines.join("\n"));
+  } catch (e) {
+    console.log("HENTAILA_TV_HLS_CHECK_ERROR", e.message);
+  }
+
   return {
     url: source.src,
     mime: source.type || mimeOf(source.src),
