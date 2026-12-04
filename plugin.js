@@ -1532,7 +1532,7 @@ async function resolveHentailaTv(slug, num, seriesTitle) {
     JSON.stringify(
       data.data.sources.map(item => ({
         ...item,
-        src: item && item.src ? "[URL oculta]" : undefined
+        src: item && item.src ? item.src : undefined
       })),
       null,
       2
