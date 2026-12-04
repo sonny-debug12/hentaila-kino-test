@@ -800,7 +800,6 @@ export async function episodes(ref) {
   }
 
   list.sort((a, b) => a.number - b.number);
-  list.push({ season: 99, number: 1, ref: 'dash-test', title: '[PRUEBA] HStream DASH 720p' });
 
   let overview = "";
   try {
@@ -1347,6 +1346,106 @@ function parseTvPlayer(html, pageUrl) {
   return loose ? loose[0].replace(/&amp;/g, "&") : "";
 }
 
+
+async function resolveHStream(seriesTitle, num) {
+  const title = String(seriesTitle || "").trim();
+  const episodeNumber = Number(num) || 1;
+  if (!title) throw new Error("Falta el título para buscar en HStream");
+
+  const base = "https://hstream.moe";
+  const searchUrl = base + "/search?search=" + encodeURIComponent(title) + "&page=1";
+  const html = await getText(searchUrl, base + "/");
+  const cards = html.matchAll(/<div\s+wire:key="episode-(\d+)"[^>]*>([\s\S]*?)(?=<div\s+wire:key="episode-\d+"|$)/gi);
+
+  const normalize = value => String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+  let episodeUrl = "";
+  const wanted = normalize(title);
+  for (const card of cards) {
+    const block = card[2];
+    const heading = block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i);
+    const link = block.match(/<a[^>]+href="([^"]+)"/i);
+    if (!heading || !link) continue;
+
+    const cardTitle = heading[1].replace(/<[^>]+>/g, " ")
+      .replace(/&amp;/g, "&").trim();
+    const numberMatch = cardTitle.match(/(?:-|episode|episodio)\s*0*(\d+)\s*$/i);
+    if (!numberMatch || Number(numberMatch[1]) !== episodeNumber) continue;
+
+    const seriesPart = cardTitle.replace(/(?:-|episode|episodio)\s*0*\d+\s*$/i, "").trim();
+    const found = normalize(seriesPart);
+    if (found !== wanted && !found.includes(wanted) && !wanted.includes(found)) continue;
+    episodeUrl = new URL(link[1], base).href;
+    break;
+  }
+
+  if (!episodeUrl) throw new Error("HStream no encontró el episodio " + episodeNumber);
+
+  const page = await getText(episodeUrl, base + "/");
+  const idMatch = page.match(/id="e_id"[^>]*value="(\d+)"/i);
+  if (!idMatch) throw new Error("HStream no entregó el ID del episodio");
+
+  const token = kino.cookies.get(episodeUrl, "XSRF-TOKEN");
+  if (!token) throw new Error("No se obtuvo la cookie XSRF de HStream");
+
+  const response = await kino.fetch(base + "/player/api", {
+    method: "POST",
+    headers: {
+      Origin: base,
+      Referer: episodeUrl,
+      "X-Requested-With": "XMLHttpRequest",
+      "X-XSRF-TOKEN": decodeURIComponent(token),
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ episode_id: Number(idMatch[1]) }),
+    timeoutMs: TIMEOUT
+  });
+
+  if (!response.ok) throw new Error("API HStream HTTP " + response.status);
+  let data;
+  try { data = JSON.parse(await response.text()); }
+  catch { throw new Error("Respuesta inválida de HStream"); }
+
+  const path = String(data.stream_url || "").replace(/^\/+|\/+$/g, "");
+  const domains = Array.isArray(data.stream_domains) ? data.stream_domains : [];
+  if (!path || !domains.length) throw new Error("HStream no entregó los datos del video");
+
+  for (const domain of domains) {
+    const host = String(domain).replace(/^https?:\/\//i, "").replace(/\/+$/g, "");
+    for (const quality of ["2160", "1080i"]) {
+      const videoUrl = "https://" + host + "/" + path + "/" + quality + "/manifest.mpd";
+      try {
+        const probe = await kino.fetch(videoUrl, {
+          headers: { Referer: episodeUrl },
+          maxBytes: 1,
+          timeoutMs: TIMEOUT
+        });
+        if (!probe.ok) continue;
+        return {
+          url: videoUrl,
+          mime: "application/dash+xml",
+          label: quality === "2160" ? "HStream DASH 4K" : "HStream DASH 1080p48",
+          headers: { Referer: episodeUrl, "User-Agent": "Mozilla/5.0" },
+          subtitles: [{
+            url: "https://oppai-str.shoujo-h.org/" + path + "/eng.vtt",
+            lang: "en",
+            label: "English",
+            format: "vtt"
+          }]
+        };
+      } catch (e) {
+        log("HStream " + quality + " no disponible:", e.message);
+      }
+    }
+  }
+  throw new Error("HStream no pudo reproducir en 4K ni 1080p48");
+}
+
 async function resolveHentailaTv(slug, num) {
   const pageUrl =
     HENTAILA_TV +
@@ -1465,32 +1564,15 @@ async function resolveHentailaTv(slug, num) {
 
 export async function resolve(ref) {
   const parts = String(ref || "").split("~");
-  if (parts[0] === 'dash-test') {
-    return {
-      url: 'https://imoto-str.ane-h.xyz/2025/Sister.Breeder/E06/720/manifest.mpd',
-      mime: 'application/dash+xml',
-      headers: {
-        Referer: 'https://hstream.moe/',
-        'User-Agent': 'Mozilla/5.0'
-      },
-      label: 'HStream DASH 720p',
-      subtitles: [{
-        url: 'https://oppai-str.shoujo-h.org/2025/Sister.Breeder/E06/eng.vtt',
-        lang: 'en',
-        label: 'English',
-        format: 'vtt'
-      }]
-    };
-  }
 
-
-  if (parts[0] === "dash-test") {
-    return {
-      url: "https://imoto-str.ane-h.xyz/2025/Sister.Breeder/E06/720/manifest.mpd",
-      mime: "application/dash+xml",
-      headers: { Referer: "https://hstream.moe/" },
-      label: "HStream DASH TEST"
-    };
+  // HStream: servidor alternativo final.
+  if (parts[0] === "hs" && parts[1] && parts[2]) {
+    try {
+      return await resolveHStream(decodeURIComponent(parts.slice(2).join("~")), Number(parts[1]) || 1);
+    } catch (e) {
+      log("HStream falló:", e.message);
+      throw kino.error("unavailable", e.message);
+    }
   }
 
   // Servidor alternativo de Hentaila.com.
@@ -1594,6 +1676,10 @@ export async function resolve(ref) {
         label: "Hentaila.tv",
         ref: "t~" + slug + "~" + num
       });
+      alternatives.push({
+        label: "HStream",
+        ref: "hs~" + num + "~" + encodeURIComponent(slug)
+      });
 
       return {
         ...stream,
@@ -1608,14 +1694,22 @@ export async function resolve(ref) {
       const stream = await resolveHentailaTv(slug, num);
       return {
         ...stream,
-        label: "Hentaila TV"
+        label: "Hentaila TV",
+        alternatives: [{
+          label: "HStream",
+          ref: "hs~" + num + "~" + encodeURIComponent(slug)
+        }]
       };
     } catch (tvError) {
-      log("Hentaila.tv fallÃ³", tvError.message);
-      throw kino.error(
-        "unavailable",
-        "No se pudo obtener el video desde ninguno de los reproductores"
-      );
+      log("Hentaila.tv falló", tvError.message);
+    }
+
+    try {
+      const stream = await resolveHStream(slug.replace(/-/g, " "), num);
+      return { ...stream, label: "HStream" };
+    } catch (hsError) {
+      log("HStream falló", hsError.message);
+      throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv y HStream");
     }
   }
 
@@ -1637,11 +1731,13 @@ export async function resolve(ref) {
   try {
     const stream = await resolveHentailaCom(slug, num, seriesTitle);
     const alternatives = (stream.alternatives || []).slice();
-    alternatives.push({ label: "HStream DASH (prueba 720p)", ref: "dash-test" });
-
     alternatives.push({
       label: "Hentaila.tv",
       ref: "t~" + slug + "~" + num
+    });
+    alternatives.push({
+      label: "HStream",
+      ref: "hs~" + num + "~" + encodeURIComponent(seriesTitle || slug)
     });
 
     return {
@@ -1656,18 +1752,24 @@ export async function resolve(ref) {
 // Si falla Hentaila.com, intenta Hentaila.tv automÃ¡ticamente.
 try {
   const stream = await resolveHentailaTv(slug, num);
-
   return {
     ...stream,
-    label: "Hentaila TV"
+    label: "Hentaila TV",
+    alternatives: [{
+      label: "HStream",
+      ref: "hs~" + num + "~" + encodeURIComponent(seriesTitle || slug)
+    }]
   };
 } catch (tvError) {
-  log("Hentaila.tv fallÃ³: " + tvError.message);
+  log("Hentaila.tv falló: " + tvError.message);
+}
 
-  throw kino.error(
-    "unavailable",
-    "No se pudo obtener el video desde ninguno de los reproductores"
-  );
+try {
+  const stream = await resolveHStream(seriesTitle || slug.replace(/-/g, " "), num);
+  return { ...stream, label: "HStream" };
+} catch (hsError) {
+  log("HStream falló: " + hsError.message);
+  throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv y HStream");
 }
 
 
