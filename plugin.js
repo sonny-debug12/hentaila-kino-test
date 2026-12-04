@@ -486,7 +486,7 @@ export async function search(query) {
     }
   }
 
-  // CatÃ¡logo combinado: VeoHentai + Hentaila.com
+  // Catálogo combinado: VeoHentai + Hentaila.com
   let hentailaResponded = false;
   const hentailaSeen = new Set();
 
@@ -1877,10 +1877,10 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       { type: 'emptyState',
         title: 'Sin resultados',
         titleEn: 'No results',
-        text: 'Prueba con otro tÃ©rmino.',
+        text: 'Prueba con otro término.',
         textEn: 'Try a different term.' },
       { type: 'Row', mainAxisAlignment: 'center', children: [
-        { type: 'TextButton', labelText: 'Limpiar bÃºsqueda', labelTextEn: 'Clear search', onPressed: 'clear-search' }
+        { type: 'TextButton', labelText: 'Limpiar búsqueda', labelTextEn: 'Clear search', onPressed: 'clear-search' }
       ]}
     ];
   } else if (section === 'catalog') {
@@ -1908,7 +1908,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       bodyChildren = [
         { type: 'Row', padding: 16, gap: 8, crossAxisAlignment: 'center', children: [
           { type: 'IconButton', icon: 'arrow_back', labelText: 'Volver', labelTextEn: 'Back', onPressed: 'back-genres' },
-          { type: 'Text', text: state.selectedGenreTitle || 'GÃ©nero', style: 'h3', flex: 1 }
+          { type: 'Text', text: state.selectedGenreTitle || 'Género', style: 'h3', flex: 1 }
         ]},
         ...(genreItems.length
           ? [{ type: 'list', columns: cols,
@@ -1925,9 +1925,9 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
         )
       ];
     } else if (genres.length > 0) {
-      // GÃ©neros como lista normal: filas con el nombre, sin portadas
+      // Géneros como lista normal: filas con el nombre, sin portadas
       bodyChildren = [
-        { type: 'Text', text: 'Explorar por gÃ©nero', textEn: 'Browse by genre',
+        { type: 'Text', text: 'Explorar por género', textEn: 'Browse by genre',
           style: 'h4', padding: 16 },
         { type: 'Column', gap: 0, children: genres.map(g => ({
             type: 'ListTile',
@@ -2016,8 +2016,8 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
         bottom: {
           type: 'tabs',
           tabs: [
-            { value: 'catalog', label: 'CatÃ¡logo' },
-            { value: 'genres', label: 'GÃ©neros' },
+            { value: 'catalog', label: 'Catálogo' },
+            { value: 'genres', label: 'Géneros' },
             { value: 'studios', label: 'Estudios' }
           ],
           value: section,
@@ -2036,8 +2036,8 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
       value: section,
       onChanged: 'section',
       items: [
-        { key: 'catalog', icon: 'home',  label: 'CatÃ¡logo', labelEn: 'Catalog' },
-        { key: 'genres',  icon: 'list',  label: 'GÃ©neros',  labelEn: 'Genres'  },
+        { key: 'catalog', icon: 'home',  label: 'Catálogo', labelEn: 'Catalog' },
+        { key: 'genres',  icon: 'list',  label: 'Géneros',  labelEn: 'Genres'  },
         { key: 'studios', icon: 'list', label: 'Estudios', labelEn: 'Studios' }
       ]
     }
@@ -2053,7 +2053,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
             type: 'TextField',
             key: 'query',
             value: state.query || '',
-            hintText: 'Buscar tÃ­tulos...',
+            hintText: 'Buscar títulos...',
             hintTextEn: 'Search titles...',
             onChange: 'typed',
             onSubmit: 'search',
