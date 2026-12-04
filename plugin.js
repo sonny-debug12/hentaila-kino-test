@@ -1429,18 +1429,25 @@ async function resolveHStream(seriesTitle, num) {
           timeoutMs: TIMEOUT
         });
         if (!probe.ok) continue;
+        let subtitles = [{
+          url: "https://oppai-str.shoujo-h.org/" + path + "/eng.vtt",
+          lang: "en",
+          label: "English",
+          format: "vtt"
+        }];
+        try {
+          const tv = await resolveHentailaTv("", episodeNumber, title);
+          if (tv.subtitles && tv.subtitles.length) subtitles = [...tv.subtitles, ...subtitles];
+        } catch (e) {
+          log("HStream: subtítulo español no disponible:", e.message);
+        }
         return {
           url: videoUrl,
           mime: "application/dash+xml",
           label: quality === "2160" ? "HStream DASH 4K" : "HStream DASH 1080p48",
           headers: { Referer: episodeUrl, "User-Agent": "Mozilla/5.0" },
-          subtitles: [{
-            url: "https://oppai-str.shoujo-h.org/" + path + "/eng.vtt",
-            lang: "en",
-            label: "English",
-            format: "vtt"
-          }]
-        };
+          subtitles
+};
       } catch (e) {
         log("HStream " + quality + " no disponible:", e.message);
       }
