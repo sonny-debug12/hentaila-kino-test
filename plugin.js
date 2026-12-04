@@ -1642,6 +1642,136 @@ async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
 
 // ---- resoluciÃ³n Kino --------------------------------------------------------
 
+async function resolveHanime(seriesTitle, num) {
+  const title = String(seriesTitle || "").trim();
+  const episodeNumber = Number(num) || 1;
+  const base = "https://hanime.si";
+
+  if (!title) throw new Error("Título vacío para Hanime.si");
+
+  const normalize = value => String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+  const titleTokens = normalize(title).split(/\s+/).filter(Boolean);
+  const terms = [...new Set([
+    title,
+    title.replace(/[-_]+/g, " "),
+    normalize(title)
+  ])];
+
+  const candidates = new Map();
+
+  for (const term of terms) {
+    const searchUrl = base + "/?s=" + encodeURIComponent(term);
+    const html = await getText(searchUrl, base);
+
+    const anchorRegex = /<a\b([^>]*?)href=["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi;
+    let match;
+
+    while ((match = anchorRegex.exec(html)) !== null) {
+      const url = match[2].replace(/&amp;/g, "&");
+      if (!/^https:\/\/hanime\.si\//i.test(url)) continue;
+
+      const path = new URL(url).pathname.replace(/\/+$/, "");
+      const slug = path.split("/").pop();
+
+      const text = match[4]
+        .replace(/<[^>]*>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&#0*39;/g, "'")
+        .replace(/&nbsp;/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      const numberMatch =
+        text.match(/(?:series|episode|episodio)\s*0*(\d+)\s*$/i) ||
+        slug.match(/(?:series|episode|episodio)[-_]?0*(\d+)(?:-in-4k)?$/i) ||
+        slug.match(/[-_]0*(\d+)(?:-in-4k)?$/i);
+
+      if (!numberMatch || Number(numberMatch[1]) !== episodeNumber) continue;
+
+      let candidateTitle = normalize(
+        (text || slug)
+          .replace(/(?:series|episode|episodio)\s*0*\d+\s*$/i, "")
+          .replace(/(?:series|episode|episodio)[-_]?0*\d+(?:-in-4k)?$/i, "")
+          .replace(/[-_]0*\d+(?:-in-4k)?$/i, "")
+      );
+
+      const tokens = candidateTitle.split(/\s+/).filter(Boolean);
+      const matched = titleTokens.filter(token => tokens.includes(token)).length;
+      const score = titleTokens.length
+        ? matched / titleTokens.length
+        : 0;
+
+      if (score < (titleTokens.length >= 4 ? 0.75 : 1)) continue;
+
+      candidates.set(url, { url, score });
+    }
+  }
+
+  const matches = [...candidates.values()]
+    .sort((a, b) => b.score - a.score);
+
+  if (!matches.length) {
+    throw new Error("No se encontró el episodio " + episodeNumber + " de " + title);
+  }
+
+  for (const candidate of matches) {
+    const pageHtml = await getText(candidate.url, base);
+    const sourceRegex = /<source\b([^>]*?)>/gi;
+    const videos = [];
+    let sourceMatch;
+
+    while ((sourceMatch = sourceRegex.exec(pageHtml)) !== null) {
+      const attrs = sourceMatch[1];
+      const src = attrs.match(/\bsrc=["']([^"']+)["']/i);
+      const size = attrs.match(/\bsize=["']?(\d+)["']?/i);
+
+      if (!src || !size) continue;
+
+      const quality = Number(size[1]);
+      if (quality !== 2160 && quality !== 1080) continue;
+
+      videos.push({
+        url: new URL(src[1].replace(/&amp;/g, "&"), candidate.url).href,
+        quality
+      });
+    }
+
+    videos.sort((a, b) => b.quality - a.quality);
+
+    if (!videos.length) continue;
+
+    let subtitles = [];
+
+    try {
+      const tv = await resolveHentailaTv("", episodeNumber, title, true);
+      subtitles = tv.subtitles || [];
+    } catch (e) {
+      log("Subtítulos Hentaila.tv no disponibles para Hanime:", e.message);
+    }
+
+    return {
+      url: videos[0].url,
+      mime: "video/mp4",
+      label: videos[0].quality + "p",
+      subtitles,
+      alternatives: videos.slice(1).map(video => ({
+        url: video.url,
+        mime: "video/mp4",
+        label: video.quality + "p"
+      }))
+    };
+  }
+
+  throw new Error("No se encontró vídeo 2160p ni 1080p en Hanime.si");
+}
+
+
 export async function resolve(ref) {
   const parts = String(ref || "").split("~");
 
@@ -1794,7 +1924,13 @@ export async function resolve(ref) {
       return { ...stream, label: "HStream" };
     } catch (hsError) {
       log("HStream falló", hsError.message);
-      throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv y HStream");
+      try {
+      const stream = await resolveHanime(slug.replace(/-/g, " "), num);
+      return { ...stream, label: "Hanime.si" };
+    } catch (hanimeError) {
+      log("Hanime.si falló", hanimeError.message);
+      throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv, HStream y Hanime.si");
+    }
     }
   }
 
@@ -1854,7 +1990,13 @@ try {
   return { ...stream, label: "HStream" };
 } catch (hsError) {
   log("HStream falló: " + hsError.message);
-  throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv y HStream");
+  try {
+  const stream = await resolveHanime(seriesTitle || slug.replace(/-/g, " "), num);
+  return { ...stream, label: "Hanime.si" };
+} catch (hanimeError) {
+  log("Hanime.si falló: " + hanimeError.message);
+  throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv, HStream y Hanime.si");
+}
 }
 
 
