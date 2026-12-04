@@ -1560,18 +1560,34 @@ async function resolveHentailaTv(slug, num, seriesTitle) {
     throw new Error("Hentaila.tv no entrego el video");
   }
 
+  let videoUrl = source.src;
   try {
     const manifestText = await getText(source.src, pageUrl);
-    const manifestLines = manifestText.split(/\r?\n/).filter(line =>
-      /#EXT-X-MEDIA|#EXT-X-STREAM-INF|\.m3u8|\.vtt/i.test(line)
-    );
-    console.log("HENTAILA_TV_HLS_TRACKS", manifestLines.join("\n"));
+    const lines = manifestText.split(/\r?\n/);
+    let best = null;
+    for (let i = 0; i < lines.length; i++) {
+      const match = lines[i].match(/^#EXT-X-STREAM-INF:(.*)$/);
+      if (!match) continue;
+      let uri = "";
+      for (let j = i + 1; j < lines.length; j++) {
+        const line = lines[j].trim();
+        if (!line) continue;
+        if (!line.startsWith("#")) { uri = line; break; }
+      }
+      if (!uri) continue;
+      const bw = Number((match[1].match(/BANDWIDTH=(\d+)/i) || [])[1]) || 0;
+      if (!best || bw > best.bw) best = { uri, bw };
+    }
+    if (!best) throw new Error("No se encontraron variantes de video");
+    videoUrl = new URL(best.uri, source.src).href;
+    console.log("HENTAILA_TV_VIDEO_VARIANT", best.bw, videoUrl);
   } catch (e) {
     console.log("HENTAILA_TV_HLS_CHECK_ERROR", e.message);
+    throw e;
   }
 
   return {
-    url: source.src,
+    url: videoUrl,
     mime: source.type || mimeOf(source.src),
     subtitles: [{
       url: new URL("s/es.vtt", source.src).href,
