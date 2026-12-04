@@ -1446,11 +1446,36 @@ async function resolveHStream(seriesTitle, num) {
   throw new Error("HStream no pudo reproducir en 4K ni 1080p48");
 }
 
-async function resolveHentailaTv(slug, num) {
+async function resolveHentailaTv(slug, num, seriesTitle) {
+  let resolvedSlug = slug;
+
+  if (seriesTitle && String(seriesTitle).trim()) {
+    try {
+      const searchUrl =
+        HENTAILA_TV + "/?s=" + encodeURIComponent(String(seriesTitle).trim());
+      const searchHtml = await getText(searchUrl, HENTAILA_TV + "/");
+      const linkRe = /href=["']([^"']*\/ver\/[^"']+)["']/gi;
+      let match;
+
+      while ((match = linkRe.exec(searchHtml))) {
+        try {
+          const candidateUrl = new URL(match[1], HENTAILA_TV);
+          const candidateMatch = candidateUrl.pathname.match(/^\/ver\/([^/]+)\/?$/);
+          if (candidateMatch) {
+            resolvedSlug = candidateMatch[1];
+            break;
+          }
+        } catch {}
+      }
+    } catch (e) {
+      log("Búsqueda Hentaila.tv falló; se conserva slug original", e.message);
+    }
+  }
+
   const pageUrl =
     HENTAILA_TV +
     "/ver/" +
-    slug.replace(/\/+$/, "") +
+    resolvedSlug.replace(/\/+$/, "") +
     "/episodio-" +
     (Number(num) || 1) +
     "/";
@@ -1648,9 +1673,12 @@ export async function resolve(ref) {
   // SelecciÃ³n directa de Hentaila.tv.
   if (parts[0] === "t" && parts[1]) {
     try {
+      let seriesTitle = "";
+      try { seriesTitle = parts[3] ? Buffer.from(parts.slice(3).join("~"), "base64url").toString("utf8") : ""; } catch {}
       const stream = await resolveHentailaTv(
         parts[1],
-        Number(parts[2]) || 1
+        Number(parts[2]) || 1,
+        seriesTitle
       );
 
       return {
@@ -1733,7 +1761,7 @@ export async function resolve(ref) {
     const alternatives = (stream.alternatives || []).slice();
     alternatives.push({
       label: "Hentaila.tv",
-      ref: "t~" + slug + "~" + num
+      ref: "t~" + slug + "~" + num + "~" + Buffer.from(String(seriesTitle || slug.replace(/-/g, " ")), "utf8").toString("base64url")
     });
     alternatives.push({
       label: "HStream",
