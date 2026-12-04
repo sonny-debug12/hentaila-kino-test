@@ -1353,10 +1353,6 @@ async function resolveHStream(seriesTitle, num) {
   if (!title) throw new Error("Falta el título para buscar en HStream");
 
   const base = "https://hstream.moe";
-  const searchUrl = base + "/search?search=" + encodeURIComponent(title) + "&page=1";
-  const html = await getText(searchUrl, base + "/");
-  const cards = html.matchAll(/<div\s+wire:key="episode-(\d+)"[^>]*>([\s\S]*?)(?=<div\s+wire:key="episode-\d+"|$)/gi);
-
   const normalize = value => String(value || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -1364,10 +1360,24 @@ async function resolveHStream(seriesTitle, num) {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-  let episodeUrl = "";
-  const wanted = normalize(title);
-  for (const card of cards) {
-    const block = card[2];
+  const queryTerms = [...new Set([
+    title,
+    title.replace(/[-_]+/g, " "),
+    normalize(title)
+  ].map(value => value.trim()).filter(Boolean))];
+
+  const candidates = new Map();
+  for (const term of queryTerms) {
+    const searchUrl = base + "/search?search=" + encodeURIComponent(term) + "&page=1";
+    const html = await getText(searchUrl, base + "/");
+    const cards = html.matchAll(/<div\s+wire:key="episode-(\d+)"[^>]*>([\s\S]*?)(?=<div\s+wire:key="episode-\d+"|$)/gi);
+    for (const card of cards) candidates.set(card[1], card[2]);
+  }
+
+  const wantedTokens = [...new Set(normalize(title).split(/\s+/).filter(Boolean))];
+  let bestMatch = null;
+
+  for (const block of candidates.values()) {
     const heading = block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i);
     const link = block.match(/<a[^>]+href="([^"]+)"/i);
     if (!heading || !link) continue;
@@ -1378,11 +1388,19 @@ async function resolveHStream(seriesTitle, num) {
     if (!numberMatch || Number(numberMatch[1]) !== episodeNumber) continue;
 
     const seriesPart = cardTitle.replace(/(?:-|episode|episodio)\s*0*\d+\s*$/i, "").trim();
-    const found = normalize(seriesPart);
-    if (found !== wanted && !found.includes(wanted) && !wanted.includes(found)) continue;
-    episodeUrl = new URL(link[1], base).href;
-    break;
+    const foundTokens = new Set(normalize(seriesPart).split(/\s+/).filter(Boolean));
+    const matched = wantedTokens.filter(token => foundTokens.has(token)).length;
+    const score = wantedTokens.length ? matched / wantedTokens.length : 0;
+    const minimumScore = wantedTokens.length >= 4 ? 0.75 : 1;
+    if (score < minimumScore) continue;
+
+    if (!bestMatch || score > bestMatch.score) {
+      bestMatch = { url: new URL(link[1], base).href, title: seriesPart, score };
+    }
   }
+
+  const episodeUrl = bestMatch ? bestMatch.url : "";
+  if (bestMatch) log("HStream búsqueda:", bestMatch.title, "similitud", bestMatch.score.toFixed(2));
 
   if (!episodeUrl) throw new Error("HStream no encontró el episodio " + episodeNumber);
 
