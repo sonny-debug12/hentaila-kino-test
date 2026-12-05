@@ -662,6 +662,8 @@ export async function episodes(ref) {
   await null;
 
   const parts = String(ref || "").split("~");
+
+
   const slug = parts[1] || "";
 
   // Ficha y episodios de Hentaila.com
@@ -1347,6 +1349,17 @@ function parseTvPlayer(html, pageUrl) {
 }
 
 
+const HV_UA="Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const HV_K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+function hvSha(s){let q=unescape(encodeURIComponent(s)),a=[...q].map(c=>c.charCodeAt(0)),n=a.length*8;a.push(128);while(a.length%64!==56)a.push(0);for(let i=7;i>=0;i--)a.push(Math.floor(n/2**(i*8))&255);let h=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19],r=(x,n)=>(x>>>n)|(x<<(32-n));for(let o=0;o<a.length;o+=64){let w=[];for(let i=0;i<16;i++)w[i]=((a[o+4*i]<<24)|(a[o+4*i+1]<<16)|(a[o+4*i+2]<<8)|a[o+4*i+3])>>>0;for(let i=16;i<64;i++){let x=w[i-15],y=w[i-2],u=r(x,7)^r(x,18)^(x>>>3),v=r(y,17)^r(y,19)^(y>>>10);w[i]=(w[i-16]+u+w[i-7]+v)>>>0;}let [A,B,C,D,E,F,G,H]=h;for(let i=0;i<64;i++){let t1=(H+(r(E,6)^r(E,11)^r(E,25))+((E&F)^(~E&G))+HV_K[i]+w[i])>>>0,t2=((r(A,2)^r(A,13)^r(A,22))+((A&B)^(A&C)^(B&C)))>>>0;H=G;G=F;F=E;E=(D+t1)>>>0;D=C;C=B;B=A;A=(t1+t2)>>>0;}h=h.map((v,i)=>(v+[A,B,C,D,E,F,G,H][i])>>>0);}return h.map(v=>v.toString(16).padStart(8,"0")).join("");}
+async function hvPow(ch){for(let n=0;n<4000000;n++){if(hvSha(ch+n.toString(16)).startsWith("0000"))return n.toString(16);if(n&&n%50000===0)await kino.sleep(0);}throw Error("Proof-of-work agotado");}
+async function hvText(url,ref,extra={}){let r=await kino.fetch(url,{headers:{"User-Agent":HV_UA,"Accept-Language":"es-ES,es;q=0.9,en;q=0.8",...(ref?{Referer:ref}:{}),...extra},timeoutMs:TIMEOUT});if(!r.ok)throw Error("HentaiView HTTP "+r.status);return r.text();}
+function hvPart(html,id){let re=/<([a-z][\w:-]*)\b[^>]*>/gi,m;while((m=re.exec(html))){let tag=m[0];if(attr(tag,"id")!==id)continue;let vals=[attr(tag,"value")];let dr=/\s(data-[\w-]+)\s*=\s*(["'])(.*?)\2/gi,d;while((d=dr.exec(tag)))vals.push(d[3]);let end=new RegExp("</"+m[1]+"\\s*>","i").exec(html.slice(re.lastIndex));if(end)vals.push(html.slice(re.lastIndex,re.lastIndex+end.index).replace(/<[^>]*>/g," "));for(let v of vals)if(/^[A-Za-z0-9]{8}$/.test(String(v||"").trim()))return String(v).trim();}return "";}
+function hvTokenT(c){try{let s=c.split(".")[0].replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";let j=atob(s),m=/["']t["']\s*:\s*["']?([^"',}\s]+)["']?/.exec(j);return m?m[1]:"";}catch{return "";}}
+function hvFp(ms){let x=520,y=300,mm=[],a=300,b=620,tm=[];for(let i=0;i<20;i++){x+=i%2?-0+7:-5;y+=i%3?3:-4;mm.push([x,y,Math.max(0,ms-(20-i)*80)]);}for(let i=0;i<10;i++){a+=i%2?7:-5;b+=i%3?3:-4;tm.push([a,b,Math.max(0,ms-(10-i)*80)]);}let b0={sw:1920,sh:1080,aw:1920,ah:1040,cd:24,tz:-60,hc:8,dm:8,pl:"Win32",lang:"es-ES",dpr:1,ww:1920,wh:937,touch:false,w:"ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 Direct3D11 vs_5_0 ps_5_0, D3D11)",v:"Google Inc. (NVIDIA)"};return btoa(JSON.stringify({t:ms,i:false,mc:20,tc:10,cc:2,kc:3,mm,tm,b:b0}));}
+function hvSub(url){try{let s=new URL(url).searchParams.get("s");if(!s)return null;s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";let u=new URL(atob(s));if(u.protocol!=="https:"||u.username||u.password||!/\.(srt|vtt)$/i.test(u.pathname))return null;return {url:u.href,lang:"es",label:"Español",format:/\.vtt$/i.test(u.pathname)?"vtt":"srt"};}catch{return null;}}
+async function resolveHentaiView(slug,num,title){let start=Date.now(),epUrl=BASE+episodePath(slug,num),ep=await sourceEpisodeHtml(BASE,slug,num),embed=parsePlayerEmbed(ep,epUrl);if(!embed||!/hentaiplayer\.com/i.test(embed))throw Error("No se encontró iframe HentaiPlayer");let eh=await hvText(embed,BASE+"/"),servers=parseServers(eh);if(!servers.length||!servers[0].dataId)throw Error("HentaiPlayer sin data-id");let player=/^https?:/i.test(servers[0].dataId)?servers[0].dataId:new URL(servers[0].dataId,new URL(embed).origin+"/").href,ph=await hvText(player,embed),sm=[...ph.matchAll(/<script\b[^>]*src\s*=\s*(["'])([^"']*player-core[^"']*)\1[^>]*>/gi)],core=sm.length?new URL(sm[0][2].replace(/&amp;/g,"&"),player).href:"";if(!core){let f=/https?:\/\/[^"'\\\s]+player-core[^"'\\\s]*\.js/i.exec(ph);if(f)core=f[0];}if(!core)throw Error("No se encontró player-core");let js=await hvText(core,player),ids=[...new Set([...js.matchAll(/getElementById\(\s*['"]([\w-]+)['"]\s*\)/g)].map(x=>x[1]))],p=[];for(let id of ids){let v=hvPart(ph,id);if(v&&!p.includes(v))p.push(v);if(p.length===4)break;}if(p.length!==4)throw Error("No se obtuvieron p1-p4");let cm=/\bc\s*:\s*["']([A-Za-z0-9._-]{20,})["']/.exec(js);if(!cm)throw Error("Falta token c");let c=cm[1],t=(/\+\s*(\d{9,11})\s*;/.exec(js)||[])[1]||hvTokenT(c)||(/[?&]_=(\d{9,11})/.exec(player)||[])[1];if(!t)throw Error("Falta token t");let pow=await hvPow(p.join("")+t),wait=Math.max(0,2100-(Date.now()-start));if(wait)await kino.sleep(wait);let elapsed=Date.now()-start,origin=new URL(embed).origin,q=new URLSearchParams({c,p1:p[0],p2:p[1],p3:p[2],p4:p[3],t,pow,fp:hvFp(elapsed),df:""}),api=await hvText(origin+"/get-video-url-v2.php?"+q,player,{Accept:"application/json, text/javascript, */*; q=0.01",Origin:origin,"X-Requested-With":"XMLHttpRequest","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty"}),data;try{data=JSON.parse(api);}catch{throw Error("JSON inválido de YupiPlay");}let url=data.url||data.data?.url||"";if(!/^https?:\/\//i.test(url))throw Error("YupiPlay no devolvió video");let sub=hvSub(url);log("HentaiView YupiPlay: video obtenido",num,title||slug);return {url,mime:mimeOf(url),label:"HentaiView - YupiPlay",headers:{"User-Agent":HV_UA,Referer:embed},...(sub?{subtitles:[sub]}:{})};}
+
 async function resolveHStream(seriesTitle, num) {
   const title = String(seriesTitle || "").trim();
   const episodeNumber = Number(num) || 1;
@@ -1645,6 +1658,19 @@ async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
 export async function resolve(ref) {
   const parts = String(ref || "").split("~");
 
+  // HentaiView - YupiPlay.
+  if (parts[0] === "hv" && parts[1] && parts[2]) {
+    const slug = parts[1];
+    const num = Number(parts[2]) || 1;
+    let title = "";
+    try { title = decodeURIComponent(parts.slice(3).join("~")); } catch {}
+    try {
+      return await resolveHentaiView(slug, num, title);
+    } catch (e) {
+      log("HentaiView falló", e.message);
+      throw kino.error("unavailable", e.message);
+    }
+  }
   // HStream: servidor alternativo final.
   if (parts[0] === "hs" && parts[1] && parts[2]) {
     try {
@@ -1819,6 +1845,10 @@ export async function resolve(ref) {
     alternatives.push({
       label: "Hentaila.tv",
       ref: "t~" + slug + "~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
+    });
+    alternatives.push({
+      label: "HentaiView - YupiPlay",
+      ref: "hv~" + slug + "~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
     });
     alternatives.push({
       label: "HStream",
