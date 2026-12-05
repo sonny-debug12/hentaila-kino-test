@@ -1,8 +1,9 @@
+
 {
   "id": "veohentai",
   "name": "Veo Hentai",
   "version": "2.1.0",
-  "apiVersion": 19,
+  "apiVersion": 20,
   "entry": "plugin.js",
   "description": "Catálogo de VeoAnime con reproducción desde Hentaila.com y Hentaila.tv.",
   "author": "moore-debug12",
@@ -46,5 +47,6 @@
     "resolve",
     "screen",
     "storageLarge"
-  ]
+  ],
+  "visualBrowser": true
 }
