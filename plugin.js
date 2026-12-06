@@ -1921,6 +1921,10 @@ export async function resolve(ref) {
         label: "HStream",
         ref: "hs~" + num + "~" + encodeURIComponent(slug)
       });
+      alternatives.push({
+        label: "Hanime.si",
+        ref: "ha~" + num + "~" + encodeURIComponent(slug.replace(/-/g, " "))
+      });
 
       return {
         ...stream,
@@ -1939,6 +1943,9 @@ export async function resolve(ref) {
         alternatives: [{
           label: "HStream",
           ref: "hs~" + num + "~" + encodeURIComponent(slug)
+        }, {
+          label: "Hanime.si",
+          ref: "ha~" + num + "~" + encodeURIComponent(slug.replace(/-/g, " "))
         }]
       };
     } catch (tvError) {
@@ -1947,7 +1954,14 @@ export async function resolve(ref) {
 
     try {
       const stream = await resolveHStream(slug.replace(/-/g, " "), num);
-      return { ...stream, label: "HStream" };
+      return {
+        ...stream,
+        label: "HStream",
+        alternatives: [{
+          label: "Hanime.si",
+          ref: "ha~" + num + "~" + encodeURIComponent(slug.replace(/-/g, " "))
+        }]
+      };
     } catch (hsError) {
       log("HStream falló", hsError.message);
       throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv y HStream");
@@ -1980,6 +1994,10 @@ export async function resolve(ref) {
       label: "HStream",
       ref: "hs~" + num + "~" + encodeURIComponent(seriesTitle || slug)
     });
+    alternatives.push({
+      label: "Hanime.si",
+      ref: "ha~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
+    });
 
     return {
       ...stream,
@@ -1999,6 +2017,9 @@ try {
     alternatives: [{
       label: "HStream",
       ref: "hs~" + num + "~" + encodeURIComponent(seriesTitle || slug)
+    }, {
+      label: "Hanime.si",
+      ref: "ha~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
     }]
   };
 } catch (tvError) {
@@ -2007,7 +2028,14 @@ try {
 
 try {
   const stream = await resolveHStream(seriesTitle || slug.replace(/-/g, " "), num);
-  return { ...stream, label: "HStream" };
+  return {
+    ...stream,
+    label: "HStream",
+    alternatives: [{
+      label: "Hanime.si",
+      ref: "ha~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
+    }]
+  };
 } catch (hsError) {
   log("HStream falló: " + hsError.message);
   throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv y HStream");
