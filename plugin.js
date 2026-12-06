@@ -1347,6 +1347,100 @@ function parseTvPlayer(html, pageUrl) {
 }
 
 
+async function resolveHanime(seriesTitle, num) {
+  const normalizeHanime = value => String(value || "")
+    .replace(/&amp;/gi, "&")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+
+  const wanted = normalizeHanime(seriesTitle);
+  const episodeNumber = Number(num) || 1;
+  if (!wanted) throw new Error("Falta el título para Hanime");
+
+  const searchUrl = "https://hanime.si/?s=" + encodeURIComponent(wanted);
+  const searchHtml = await getText(searchUrl, "https://hanime.si/");
+  let episodeUrl = "";
+
+  for (const item of searchHtml.matchAll(/<article\b[\s\S]*?<\/article>/gi)) {
+    const hanimeHeading = item[0].match(
+      /<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/i
+    );
+    if (!hanimeHeading) continue;
+
+    const hanimeLink = hanimeHeading[1].match(
+      /<a\b[^>]*href=["']([^"']+)["']/i
+    );
+    if (!hanimeLink) continue;
+
+    const resultTitle = clean(hanimeHeading[1], 300);
+    const numberMatch = resultTitle.match(/(?:\s|[-–—])0*(\d+)\s*$/);
+    const resultNumber = numberMatch ? Number(numberMatch[1]) : 0;
+    const resultBase = normalizeHanime(
+      numberMatch ? resultTitle.slice(0, numberMatch.index) : resultTitle
+    );
+
+    if (resultBase !== wanted) continue;
+    if (resultNumber && resultNumber !== episodeNumber) continue;
+    if (!resultNumber && episodeNumber !== 1) continue;
+
+    let candidate;
+    try {
+      candidate = new URL(
+        hanimeLink[1].replace(/&amp;/gi, "&"),
+        "https://hanime.si/"
+      );
+    } catch {
+      continue;
+    }
+
+    if (candidate.hostname !== "hanime.si") continue;
+    episodeUrl = candidate.href;
+    break;
+  }
+
+  if (!episodeUrl) {
+    throw new Error("Hanime no encontró el episodio " + episodeNumber);
+  }
+
+  const page = await getText(episodeUrl, "https://hanime.si/");
+  const sources = [];
+
+  for (const item of page.matchAll(/<source\b[^>]*>/gi)) {
+    const tag = item[0];
+    const src = attr(tag, "src").replace(/&amp;/gi, "&").trim();
+    if (!/^https?:\/\//i.test(src)) continue;
+
+    sources.push({
+      url: src,
+      size: Number(attr(tag, "size")) || 0,
+      mime: attr(tag, "type") || mimeOf(src)
+    });
+  }
+
+  if (!sources.length) {
+    throw new Error("Hanime no encontró fuentes de video");
+  }
+
+  sources.sort((a, b) => b.size - a.size);
+  const best = sources[0];
+
+  log("Hanime calidad seleccionada:", best.size || "sin indicar", episodeUrl);
+
+  return {
+    url: best.url,
+    mime: best.mime,
+    label: "Hanime.si" + (best.size ? " " + best.size + "p" : ""),
+    headers: {
+      Referer: episodeUrl,
+      "User-Agent": "Mozilla/5.0"
+    }
+  };
+}
+
 async function resolveHStream(seriesTitle, num) {
   const title = String(seriesTitle || "").trim();
   const episodeNumber = Number(num) || 1;
@@ -1684,9 +1778,35 @@ export async function resolve(ref) {
   // HStream: servidor alternativo final.
   if (parts[0] === "hs" && parts[1] && parts[2]) {
     try {
-      return await resolveHStream(decodeURIComponent(parts.slice(2).join("~")), Number(parts[1]) || 1);
+      const title = decodeURIComponent(parts.slice(2).join("~"));
+      const episodeNumber = Number(parts[1]) || 1;
+      const stream = await resolveHStream(title, episodeNumber);
+      return {
+        ...stream,
+        alternatives: [
+          ...(stream.alternatives || []),
+          {
+            label: "Hanime.si",
+            ref: "ha~" + episodeNumber + "~" + encodeURIComponent(title)
+          }
+        ]
+      };
     } catch (e) {
       log("HStream falló:", e.message);
+      throw kino.error("unavailable", e.message);
+    }
+  }
+
+  // Ruta directa de Hanime.si.
+  if (parts[0] === "ha" && parts[1] && parts[2]) {
+    let title = "";
+    try {
+      title = decodeURIComponent(parts.slice(2).join("~"));
+    } catch {}
+    try {
+      return await resolveHanime(title, Number(parts[1]) || 1);
+    } catch (e) {
+      log("Hanime.si falló:", e.message);
       throw kino.error("unavailable", e.message);
     }
   }
