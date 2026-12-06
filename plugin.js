@@ -1377,7 +1377,7 @@ async function resolveHanime(seriesTitle, num) {
     if (!hanimeLink) continue;
 
     const resultTitle = clean(hanimeHeading[1], 300);
-    const numberMatch = resultTitle.match(/(?:\s|[-–—])0*(\d+)\s*$/);
+    const numberMatch = resultTitle.match(/(?:\s|[-–—])(?:episode\s*)?0*(\d+)\s*$/i);
     const resultNumber = numberMatch ? Number(numberMatch[1]) : 0;
     const resultBase = normalizeHanime(
       numberMatch ? resultTitle.slice(0, numberMatch.index) : resultTitle
