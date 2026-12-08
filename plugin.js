@@ -34,6 +34,146 @@ async function getText(url, referer) {
   return r.text();
 }
 
+const HENTAI_MAMA_SITE = "https://hentaimama.io";
+
+function mamaQuality(src) {
+  const m = /(\d{3,4})p/i.exec(String(src.label || "") + " " + String(src.url || ""));
+  return m ? Number(m[1]) : 0;
+}
+
+function mamaSources(html) {
+  const out = [];
+  const match = /sources:\s*(\[[\s\S]*?\])\s*,\s*(?:tracks|advertising|\w+\s*:)/.exec(html) || /sources:\s*(\[[\s\S]*?\])/.exec(html);
+  if (!match) return out;
+  for (const item of match[1].matchAll(/\{[^{}]*\}/g)) {
+    const file = /["']?file["']?\s*:\s*["']([^"']+)["']/.exec(item[0]);
+    if (!file) continue;
+    const url = file[1].replace(/\\\//g, "/");
+    if (!/^https:\/\//i.test(url) || !/\.mp4(?:\?|$)/i.test(url)) continue;
+    const label = /["']?label["']?\s*:\s*["']([^"']+)["']/.exec(item[0]);
+    out.push({ url, label: label ? label[1] : "" });
+  }
+  return out;
+}
+
+function mamaDecode64(value) {
+  try {
+    const s = decodeURIComponent(value).replace(/-/g, "+").replace(/_/g, "/");
+    return atob(s + "=".repeat((4 - s.length % 4) % 4));
+  } catch { return ""; }
+}
+
+function mamaMirror(src) {
+  const kind = /[?&]dt_embed=([a-z0-9-]+)/i.exec(src);
+  if (!kind) return null;
+  const encoded = /[?&]p=([^&]+)/.exec(src);
+  const path = encoded ? mamaDecode64(encoded[1]) : "";
+  return { kind: kind[1].toLowerCase(), src, path: /^[\w\-./+ ()%]+$/.test(path) ? path.replace(/^\/+/, "") : "" };
+}
+
+async function resolveHentaiMama(seriesTitle, episodeNum) {
+  const title = String(seriesTitle || "").trim();
+  const num = Number(episodeNum) || 1;
+  if (!title) throw new Error("Falta el título para buscar en HentaiMama");
+
+  const searchUrl = HENTAI_MAMA_SITE + "/?s=" + encodeURIComponent(title);
+  const searchHtml = await getText(searchUrl);
+  const cards = [];
+  for (const article of searchHtml.matchAll(/<article\b[\s\S]*?<\/article>/gi)) {
+    const html = article[0];
+    const href = /href=["']([^"']*\/tvshows\/[^"']+)["']/i.exec(html);
+    if (!href) continue;
+    const nameMatch = /class=["'][^"']*(?:sc-title|entry-title)[^"']*["'][^>]*>([\s\S]*?)<\//i.exec(html);
+    const name = nameMatch ? clean(nameMatch[1], 200) : clean(html, 200);
+    const url = new URL(href[1], HENTAI_MAMA_SITE).href;
+    if (!cards.some(x => x.url === url)) cards.push({ name, url });
+  }
+  if (!cards.length) throw new Error("No se encontró la serie en HentaiMama");
+
+  const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const wanted = norm(title);
+  const score = name => {
+    const a = new Set(norm(name).split(/\s+/).filter(Boolean));
+    const b = new Set(wanted.split(/\s+/).filter(Boolean));
+    let hit = 0;
+    for (const word of b) if (a.has(word)) hit++;
+    return hit / Math.max(1, b.size);
+  };
+  cards.sort((a, b) => score(b.name) - score(a.name));
+  if (score(cards[0].name) < 0.45) throw new Error("No hubo coincidencia fiable para la serie");
+
+  const seriesHtml = await getText(cards[0].url);
+  let episodeUrl = "";
+  for (const anchor of seriesHtml.matchAll(/<a\b[^>]*href=["']([^"']*\/episodes\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = anchor[1];
+    const content = anchor[2];
+    const numberMatch = /(?:EP\s*|episode\s*)(\d+)/i.exec(content) || /(?:episode|episodio)[-\s_]*(\d+)/i.exec(href);
+    if (numberMatch && Number(numberMatch[1]) === num) {
+      episodeUrl = new URL(href, HENTAI_MAMA_SITE).href;
+      break;
+    }
+  }
+  if (!episodeUrl) throw new Error("HentaiMama no tiene el episodio " + num);
+
+  const episodeHtml = await getText(episodeUrl);
+  const id = /\ba:\s*["']?(\d+)/.exec(episodeHtml);
+  if (!/get_player_contents/.test(episodeHtml) || !id) throw new Error("No se encontró el reproductor de HentaiMama");
+
+  const body = new URLSearchParams({ action: "get_player_contents", a: id[1] });
+  const response = await kino.fetch(HENTAI_MAMA_SITE + "/wp-admin/admin-ajax.php", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Referer: episodeUrl,
+      "X-Requested-With": "XMLHttpRequest"
+    },
+    body: body.toString(),
+    timeoutMs: TIMEOUT
+  });
+  if (!response.ok) throw new Error("HentaiMama AJAX respondió HTTP " + response.status);
+  let frames;
+  try { frames = JSON.parse(response.text); }
+  catch { throw new Error("Respuesta AJAX inválida de HentaiMama"); }
+
+  const mirrors = (Array.isArray(frames) ? frames : [])
+    .map(frame => /src=["']([^"']+)["']/i.exec(String(frame)))
+    .filter(Boolean)
+    .map(match => { try { return decodeURIComponent(match[1].replace(/&amp;/g, "&")); } catch { return match[1]; } })
+    .filter(url => /^https:\/\/hentaimama\.io\//i.test(url))
+    .map(mamaMirror)
+    .filter(Boolean);
+
+  const candidates = [];
+  for (const mirror of mirrors) {
+    if (mirror.kind === "hls-mp4") {
+      try {
+        const html = await getText(mirror.src, episodeUrl);
+        candidates.push(...mamaSources(html).map(source => ({ ...source, hostRank: 0 })));
+      } catch (error) { log("HentaiMama HentaiDoge:", error.message); }
+    } else if (mirror.kind === "r2-mp4" && mirror.path) {
+      const quality = /(\d{3,4})p/i.exec(mirror.path);
+      if (!quality) continue;
+      for (const q of ["1080p", "720p", "480p"]) {
+        const path = mirror.path.replace(/\d{3,4}p/ig, q);
+        candidates.push({ url: "https://gdvid.info/hls/" + path, label: q, hostRank: 1 });
+      }
+    }
+  }
+  const unique = [...new Map(candidates.map(item => [item.url, item])).values()];
+  unique.sort((a, b) => mamaQuality(b) - mamaQuality(a) || a.hostRank - b.hostRank);
+  for (const candidate of unique) {
+    try {
+      const probe = await kino.fetch(candidate.url, {
+        headers: { Range: "bytes=0-1", Referer: episodeUrl },
+        timeoutMs: TIMEOUT
+      });
+      if (probe.status === 200 || probe.status === 206) {
+        return { url: candidate.url, mime: "video/mp4", label: "HentaiMama" };
+      }
+    } catch (error) { log("HentaiMama mirror falló:", error.message); }
+  }
+  throw new Error("No hay MP4 disponible en los mirrors de HentaiMama");
+}
 function abs(path) {
   return new URL(path, BASE).href;
 }
@@ -1347,100 +1487,6 @@ function parseTvPlayer(html, pageUrl) {
 }
 
 
-async function resolveHanime(seriesTitle, num) {
-  const normalizeHanime = value => String(value || "")
-    .replace(/&amp;/gi, "&")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\s+/g, " ");
-
-  const wanted = normalizeHanime(seriesTitle);
-  const episodeNumber = Number(num) || 1;
-  if (!wanted) throw new Error("Falta el título para Hanime");
-
-  const searchUrl = "https://hanime.si/?s=" + encodeURIComponent(wanted);
-  const searchHtml = await getText(searchUrl, "https://hanime.si/");
-  let episodeUrl = "";
-
-  for (const item of searchHtml.matchAll(/<article\b[\s\S]*?<\/article>/gi)) {
-    const hanimeHeading = item[0].match(
-      /<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/i
-    );
-    if (!hanimeHeading) continue;
-
-    const hanimeLink = hanimeHeading[1].match(
-      /<a\b[^>]*href=["']([^"']+)["']/i
-    );
-    if (!hanimeLink) continue;
-
-    const resultTitle = clean(hanimeHeading[1], 300);
-    const numberMatch = resultTitle.match(/(?:\s|[-–—])(?:episode\s*)?0*(\d+)\s*$/i);
-    const resultNumber = numberMatch ? Number(numberMatch[1]) : 0;
-    const resultBase = normalizeHanime(
-      numberMatch ? resultTitle.slice(0, numberMatch.index) : resultTitle
-    );
-
-    if (resultBase !== wanted) continue;
-    if (resultNumber && resultNumber !== episodeNumber) continue;
-    if (!resultNumber && episodeNumber !== 1) continue;
-
-    let candidate;
-    try {
-      candidate = new URL(
-        hanimeLink[1].replace(/&amp;/gi, "&"),
-        "https://hanime.si/"
-      );
-    } catch {
-      continue;
-    }
-
-    if (candidate.hostname !== "hanime.si") continue;
-    episodeUrl = candidate.href;
-    break;
-  }
-
-  if (!episodeUrl) {
-    throw new Error("Hanime no encontró el episodio " + episodeNumber);
-  }
-
-  const page = await getText(episodeUrl, "https://hanime.si/");
-  const sources = [];
-
-  for (const item of page.matchAll(/<source\b[^>]*>/gi)) {
-    const tag = item[0];
-    const src = attr(tag, "src").replace(/&amp;/gi, "&").trim();
-    if (!/^https?:\/\//i.test(src)) continue;
-
-    sources.push({
-      url: src,
-      size: Number(attr(tag, "size")) || 0,
-      mime: attr(tag, "type") || mimeOf(src)
-    });
-  }
-
-  if (!sources.length) {
-    throw new Error("Hanime no encontró fuentes de video");
-  }
-
-  sources.sort((a, b) => b.size - a.size);
-  const best = sources[0];
-
-  log("Hanime calidad seleccionada:", best.size || "sin indicar", episodeUrl);
-
-  return {
-    url: best.url,
-    mime: best.mime,
-    label: "Hanime.si" + (best.size ? " " + best.size + "p" : ""),
-    headers: {
-      Referer: episodeUrl,
-      "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-    }
-  };
-}
-
 async function resolveHStream(seriesTitle, num) {
   const title = String(seriesTitle || "").trim();
   const episodeNumber = Number(num) || 1;
@@ -1772,236 +1818,15 @@ async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
 
 // ---- resoluciÃ³n Kino --------------------------------------------------------
 
-async function findHentaiOnlineSeries(title) {
-  const base = "https://ver-hentai.online";
-  const words = hentailaWords(title);
-  if (!words.length) throw new Error("Título vacío");
-
-  let best = null;
-  const queries = [...new Set([title, words.slice(0, 2).join(" ")])];
-
-  for (const query of queries) {
-    const html = await getText(
-      base + "/dir-hentai/?search=" + encodeURIComponent(query),
-      base + "/"
-    );
-
-    const re = /href=["'](?:https:\/\/ver-hentai\.online)?\/infohentai\/([^"'?#]+\.html)/gi;
-    let m;
-
-    while ((m = re.exec(html))) {
-      const slug = m[1];
-      const start = html.lastIndexOf("<article", m.index);
-      const end = html.indexOf("</article>", m.index);
-      const card = start >= 0 && end >= 0
-        ? html.slice(start, end + 10)
-        : html.slice(Math.max(0, m.index - 500), m.index + 500);
-
-      const titleM = /<h[1-4]\b[^>]*>([\s\S]*?)<\/h[1-4]>/i.exec(card);
-      const candidate = clean(
-        titleM ? titleM[1].replace(/<[^>]+>/g, " ") : slug.replace(/[-.]/g, " "),
-        200
-      );
-
-      const candidateWords = hentailaWords(candidate);
-      if (!candidateWords.length) continue;
-
-      const matched = candidateWords.filter(w => words.includes(w)).length;
-      const score = matched / candidateWords.length;
-
-      if (!best || score > best.score) {
-        best = {
-          url: base + "/infohentai/" + slug,
-          score,
-          title: candidate
-        };
-      }
-    }
-
-    if (best && best.score >= 0.6) break;
-  }
-
-  if (!best || best.score < 0.6) {
-    throw new Error("Serie no encontrada en Hentai Online");
-  }
-
-  log("Hentai Online: serie encontrada: " + best.title);
-  return best.url;
-}
-
-async function resolveHentaiOnline(title, num) {
-  const base = "https://ver-hentai.online";
-  const seriesUrl = await findHentaiOnlineSeries(title);
-  const html = await getText(seriesUrl, base + "/");
-
-  const re = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let match;
-  let episodes = null;
-
-  while ((match = re.exec(html))) {
-    try {
-      const data = JSON.parse(match[1]);
-      const items = Array.isArray(data) ? data : [data];
-
-      for (const item of items) {
-        if (item && Array.isArray(item.episode)) {
-          episodes = item.episode;
-          break;
-        }
-      }
-    } catch {}
-
-    if (episodes) break;
-  }
-
-  if (!episodes) throw new Error("No se encontraron episodios");
-
-  const episode = episodes.find(e => Number(e.episodeNumber) === Number(num));
-  if (!episode || !episode.url) {
-    throw new Error("Episodio no encontrado en Hentai Online");
-  }
-
-  const episodeUrl = new URL(episode.url, seriesUrl);
-  if (episodeUrl.protocol !== "https:" || episodeUrl.hostname !== "ver-hentai.online") {
-    throw new Error("URL de episodio no válida");
-  }
-
-  const episodeHtml = await getText(episodeUrl.href, seriesUrl);
-  const voeM = /href=["'](https:\/\/(?:[\w-]+\.)*voe\.sx\/[^"'<>]+)["']/i.exec(episodeHtml);
-
-  if (!voeM) throw new Error("No se encontró el reproductor VOE");
-
-  const stream = await fromVoeOnline(voeM[1].replace(/&amp;/g, "&"));
-
-  const check = await kino.fetch(stream.url, {
-    headers: { ...stream.headers, Range: "bytes=0-0" },
-    maxBytes: 1,
-    timeoutMs: TIMEOUT
-  });
-
-  if (!check.ok) throw new Error("El video VOE no está disponible");
-
-  return stream;
-}
-
-async function fromVoeOnline(url) {
-  const initial = new URL(url);
-  const idM = /^\/(?:e\/)?([a-z0-9]+)\/?$/i.exec(initial.pathname);
-
-  if (initial.protocol !== "https:" || !idM) {
-    throw new Error("ID de VOE Online inválido");
-  }
-
-  const id = idM[1];
-  let pageUrl = initial.href;
-  let blobM = null;
-  const visited = new Set();
-
-  for (let i = 0; i < 10; i++) {
-    if (visited.has(pageUrl)) throw new Error("VOE Online: ciclo de redirecciones");
-    visited.add(pageUrl);
-
-    const html = await getText(pageUrl, new URL(pageUrl).origin + "/");
-
-    blobM =
-      /<script type="application\/json">\s*(\[[\s\S]*?\])\s*<\/script>/i.exec(html);
-
-    if (blobM) break;
-
-    const redirectM =
-      /(?:window\.)?location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/i.exec(html);
-
-    if (!redirectM) throw new Error("VOE Online no entregó datos ni redirección");
-
-    const nextUrl = new URL(redirectM[1], pageUrl);
-    const nextId = /^\/(?:e\/)?([a-z0-9]+)\/?$/i.exec(nextUrl.pathname);
-
-    if (nextUrl.protocol !== "https:" || !nextId || nextId[1].toLowerCase() !== id.toLowerCase()) {
-      throw new Error("VOE Online: redirección no válida");
-    }
-
-    pageUrl = nextUrl.href;
-  }
-
-  if (!blobM) throw new Error("VOE Online: demasiadas redirecciones");
-
-  const list = JSON.parse(blobM[1]);
-  const encoded = Array.isArray(list) ? list[0] : null;
-  if (typeof encoded !== "string") throw new Error("Datos VOE Online inválidos");
-
-  const clean1 = rot13(encoded).replace(/@\$|#&|!!|%\?|\^\^|~@|\*\~/g, "");
-  let step1;
-
-  try {
-    step1 = atob(clean1);
-  } catch {
-    throw new Error("VOE Online: falla Base64 inicial");
-  }
-
-  let shifted = "";
-  for (let i = 0; i < step1.length; i++) {
-    shifted += String.fromCharCode(step1.charCodeAt(i) - 3);
-  }
-
-  const reversed = shifted.split("").reverse().join("");
-  let decoded;
-
-  try {
-    decoded = atob(reversed.replace(/^=+/, ""));
-  } catch {
-    throw new Error("VOE Online: falla Base64 final");
-  }
-
-  const json = JSON.parse(decoded);
-  const file = json.source || json.direct_access_url;
-
-  if (!file || !/^https?:\/\//i.test(file)) {
-    throw new Error("VOE Online no entregó el archivo");
-  }
-
-  return {
-    url: file,
-    mime: mimeOf(file),
-    headers: { Referer: pageUrl }
-  };
-}
-
-
 export async function resolve(ref) {
   const parts = String(ref || "").split("~");
 
   // HStream: servidor alternativo final.
   if (parts[0] === "hs" && parts[1] && parts[2]) {
     try {
-      const title = decodeURIComponent(parts.slice(2).join("~"));
-      const episodeNumber = Number(parts[1]) || 1;
-      const stream = await resolveHStream(title, episodeNumber);
-      return {
-        ...stream,
-        alternatives: [
-          ...(stream.alternatives || []),
-          {
-            label: "Hanime.si",
-            ref: "ha~" + episodeNumber + "~" + encodeURIComponent(title)
-          }
-        ]
-      };
+      return await resolveHStream(decodeURIComponent(parts.slice(2).join("~")), Number(parts[1]) || 1);
     } catch (e) {
       log("HStream falló:", e.message);
-      throw kino.error("unavailable", e.message);
-    }
-  }
-
-  // Ruta directa de Hanime.si.
-  if (parts[0] === "ha" && parts[1] && parts[2]) {
-    let title = "";
-    try {
-      title = decodeURIComponent(parts.slice(2).join("~"));
-    } catch {}
-    try {
-      return await resolveHanime(title, Number(parts[1]) || 1);
-    } catch (e) {
-      log("Hanime.si falló:", e.message);
       throw kino.error("unavailable", e.message);
     }
   }
@@ -2116,10 +1941,6 @@ export async function resolve(ref) {
         label: "HStream",
         ref: "hs~" + num + "~" + encodeURIComponent(slug)
       });
-      alternatives.push({
-        label: "Hanime.si",
-        ref: "ha~" + num + "~" + encodeURIComponent(slug.replace(/-/g, " "))
-      });
 
       return {
         ...stream,
@@ -2138,9 +1959,6 @@ export async function resolve(ref) {
         alternatives: [{
           label: "HStream",
           ref: "hs~" + num + "~" + encodeURIComponent(slug)
-        }, {
-          label: "Hanime.si",
-          ref: "ha~" + num + "~" + encodeURIComponent(slug.replace(/-/g, " "))
         }]
       };
     } catch (tvError) {
@@ -2148,18 +1966,18 @@ export async function resolve(ref) {
     }
 
     try {
+      const stream = await resolveHentaiMama(slug.replace(/-/g, " "), num);
+      return { ...stream, label: "HentaiMama" };
+    } catch (mamaError) {
+      log("HentaiMama falló:", mamaError.message);
+    }
+
+    try {
       const stream = await resolveHStream(slug.replace(/-/g, " "), num);
-      return {
-        ...stream,
-        label: "HStream",
-        alternatives: [{
-          label: "Hanime.si",
-          ref: "ha~" + num + "~" + encodeURIComponent(slug.replace(/-/g, " "))
-        }]
-      };
+      return { ...stream, label: "HStream" };
     } catch (hsError) {
       log("HStream falló", hsError.message);
-      throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv y HStream");
+      throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv, HentaiMama y HStream");
     }
   }
 
@@ -2189,10 +2007,6 @@ export async function resolve(ref) {
       label: "HStream",
       ref: "hs~" + num + "~" + encodeURIComponent(seriesTitle || slug)
     });
-    alternatives.push({
-      label: "Hanime.si",
-      ref: "ha~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
-    });
 
     return {
       ...stream,
@@ -2212,9 +2026,6 @@ try {
     alternatives: [{
       label: "HStream",
       ref: "hs~" + num + "~" + encodeURIComponent(seriesTitle || slug)
-    }, {
-      label: "Hanime.si",
-      ref: "ha~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
     }]
   };
 } catch (tvError) {
@@ -2222,35 +2033,18 @@ try {
 }
 
 try {
-  const stream = await resolveHentaiOnline(seriesTitle || slug.replace(/-/g, " "), num);
-  return {
-    ...stream,
-    label: "Hentai Online",
-    alternatives: [{
-      label: "HStream",
-      ref: "hs~e" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
-    }, {
-      label: "Hanime.si",
-      ref: "ha~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
-    }]
-  };
-} catch (onlineError) {
-  log("Hentai Online falló: " + onlineError.message);
+  const stream = await resolveHentaiMama(seriesTitle || slug.replace(/-/g, " "), num);
+  return { ...stream, label: "HentaiMama" };
+} catch (mamaError) {
+  log("HentaiMama falló:", mamaError.message);
 }
 
 try {
   const stream = await resolveHStream(seriesTitle || slug.replace(/-/g, " "), num);
-  return {
-    ...stream,
-    label: "HStream",
-    alternatives: [{
-      label: "Hanime.si",
-      ref: "ha~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
-    }]
-  };
+  return { ...stream, label: "HStream" };
 } catch (hsError) {
   log("HStream falló: " + hsError.message);
-  throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv y HStream");
+  throw kino.error("unavailable", "Fallaron Hentaila.com, Hentaila.tv, HentaiMama y HStream");
 }
 
 
