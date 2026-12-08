@@ -88,8 +88,7 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
     if (!variants.includes(q)) variants.push(q);
   };
   if (words.length === 2) {
-    addVariant([words[0]]);
-    addVariant([words[1]]);
+    addVariant(words);
   } else {
     addVariant(words.slice(0, 2));
     addVariant(words.slice(0, 3));
