@@ -78,9 +78,6 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
   const num = Number(episodeNum) || 1;
   if (!title) throw new Error("Falta el título para buscar en HentaiMama");
 
-  const searchUrl = HENTAI_MAMA_SITE + "/?s=" + encodeURIComponent(title.split(' ').filter(Boolean).filter(word => !/^(part|episode|episodio|capitulo|capítulo|ep\.?)$/i.test(word) && !/^\d+$/.test(word)).slice(0, 3).join(' '));
-  const searchHtml = await getText(searchUrl);
-  const cards = []; for (const card of searchHtml.matchAll(/<article\b[^>]*class="[^"]*\bseries-card\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi)) { const block = card[1]; const link = /<h3\b[^>]*class="[^"]*\bsc-title\b[^"]*"[^>]*>[\s\S]*?<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(block); if (!link) continue; const alt = /<div\b[^>]*class="[^"]*\bsc-alt\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(block); const url = new URL(link[1], HENTAI_MAMA_SITE).href; const fallbackName = new URL(url).pathname.split("/").filter(Boolean).at(-1).replace(/[-_]+/g, " "); const name = clean(link[2] || alt?.[1] || "", 200) || fallbackName; if (!cards.some(x => x.url === url)) cards.push({ name, url }); } if (!cards.length) throw new Error("No se encontraron tarjetas de series en HentaiMama");
   const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   const wanted = norm(title);
   const score = name => {
@@ -90,9 +87,47 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
     for (const word of b) if (a.has(word)) hit++;
     return hit / Math.max(1, b.size);
   };
+
+  const rawWords = title.split(/\s+/).filter(Boolean).filter(word => !/^(episode|episodio|capitulo|capítulo|ep\.?)$/i.test(word) && !/^\d+$/.test(word));
+  const words = rawWords.filter(word => !/^part$/i.test(word));
+  const originalQuery = words.slice(0, 3).join(" ");
+  const queries = [];
+  const addQuery = query => {
+    const q = String(query || "").trim();
+    if (q && !queries.includes(q)) queries.push(q);
+  };
+  addQuery(originalQuery);
+
+  // Respaldo: conservar "Part" cuando forma parte del nombre y probar ventanas cortas.
+  if (rawWords.length >= 2 && /^part$/i.test(rawWords[1])) addQuery(rawWords.slice(0, 2).join(" "));
+  addQuery(words.slice(0, 2).join(" "));
+  for (let i = 1; i + 1 < words.length; i++) addQuery(words.slice(i, i + 2).join(" "));
+  addQuery(words.slice(-3).join(" "));
+  addQuery(words.slice(-2).join(" "));
+
+  const cards = [];
+  const addCards = html => {
+    for (const card of html.matchAll(/<article\b[^>]*class="[^"]*\bseries-card\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi)) {
+      const block = card[1];
+      const link = /<h3\b[^>]*class="[^"]*\bsc-title\b[^"]*"[^>]*>[\s\S]*?<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(block);
+      if (!link) continue;
+      const alt = /<div\b[^>]*class="[^"]*\bsc-alt\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(block);
+      const url = new URL(link[1], HENTAI_MAMA_SITE).href;
+      const fallbackName = new URL(url).pathname.split("/").filter(Boolean).at(-1).replace(/[-_]+/g, " ");
+      const name = clean(link[2] || alt?.[1] || "", 200) || fallbackName;
+      if (!cards.some(x => x.url === url)) cards.push({ name, url });
+    }
+  };
+
+  for (const query of queries) {
+    const searchUrl = HENTAI_MAMA_SITE + "/?s=" + encodeURIComponent(query);
+    const searchHtml = await getText(searchUrl);
+    addCards(searchHtml);
+    if (cards.some(card => score(card.name) >= 0.45)) break;
+  }
+  if (!cards.length) throw new Error("No se encontraron tarjetas de series en HentaiMama");
   cards.sort((a, b) => score(b.name) - score(a.name));
   if (score(cards[0].name) < 0.45) throw new Error("No hubo coincidencia fiable para la serie");
-
   const seriesHtml = await getText(cards[0].url);
   let episodeUrl = "";
   for (const anchor of seriesHtml.matchAll(/<a\b[^>]*href=["']([^"']*\/episodes\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
