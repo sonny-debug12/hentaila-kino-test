@@ -78,59 +78,21 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
   const num = Number(episodeNum) || 1;
   if (!title) throw new Error("Falta el título para buscar en HentaiMama");
 
+  const searchUrl = HENTAI_MAMA_SITE + "/?s=" + encodeURIComponent(title.split(' ').filter(Boolean).filter(word => !/^(part|episode|episodio|capitulo|capítulo|ep\.?)$/i.test(word) && !/^\d+$/.test(word)).slice(0, 3).join(' '));
+  const searchHtml = await getText(searchUrl);
+  const cards = []; for (const card of searchHtml.matchAll(/<article\b[^>]*class="[^"]*\bseries-card\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi)) { const block = card[1]; const link = /<h3\b[^>]*class="[^"]*\bsc-title\b[^"]*"[^>]*>[\s\S]*?<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(block); if (!link) continue; const alt = /<div\b[^>]*class="[^"]*\bsc-alt\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(block); const url = new URL(link[1], HENTAI_MAMA_SITE).href; const fallbackName = new URL(url).pathname.split("/").filter(Boolean).at(-1).replace(/[-_]+/g, " "); const name = clean(link[2] || alt?.[1] || "", 200) || fallbackName; if (!cards.some(x => x.url === url)) cards.push({ name, url }); } if (!cards.length) throw new Error("No se encontraron tarjetas de series en HentaiMama");
   const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  const ignored = new Set(["episode", "episodio", "capitulo", "ep"]);
-  const words = norm(title).split(" ").filter(word => word && !ignored.has(word) && !/^\d+$/.test(word));
-  const variants = [];
-  const addVariant = list => {
-    if (!list.length || (list.length >= words.length && !(words.length === 2 && list.length === 2))) return;
-    const q = list.join(" ");
-    if (!variants.includes(q)) variants.push(q);
-  };
-  if (words.length === 2) {
-    addVariant(words);
-    addVariant([words[0]]);
-    addVariant([words[1]]);
-  } else {
-    addVariant(words.slice(0, 2));
-    addVariant(words.slice(0, 3));
-    addVariant(words.slice(0, 4));
-    addVariant(words.slice(1, 3));
-    if (words.length > 4) {
-      const middle = Math.floor((words.length - 3) / 2);
-      addVariant(words.slice(middle, middle + 3));
-    }
-    addVariant(words.slice(-3));
-    addVariant(words.slice(-2));
-  }
-  const cards = [];
-  for (const query of variants) {
-    try {
-      const html = await getText(HENTAI_MAMA_SITE + "/?s=" + encodeURIComponent(query));
-      for (const card of html.matchAll(/<article\b[^>]*class="[^"]*\bseries-card\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi)) {
-        const block = card[1];
-        const link = /<h3\b[^>]*class="[^"]*\bsc-title\b[^"]*"[^>]*>[\s\S]*?<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(block);
-        if (!link) continue;
-        const alt = /<div\b[^>]*class="[^"]*\bsc-alt\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(block);
-        const url = new URL(link[1], HENTAI_MAMA_SITE).href;
-        const fallbackName = new URL(url).pathname.split("/").filter(Boolean).at(-1).replace(/[-_]+/g, " ");
-        const name = clean(link[2] || alt?.[1] || "", 200) || fallbackName;
-        if (!cards.some(x => x.url === url)) cards.push({ name, url });
-      }
-    } catch (e) {
-      log("HentaiMama búsqueda falló:", e.message);
-    }
-  }
-  if (!cards.length) throw new Error("No se encontraron tarjetas de series en HentaiMama");
+  const wanted = norm(title);
   const score = name => {
-    const found = new Set(norm(name).split(" ").filter(Boolean));
-    const hits = words.filter(word => found.has(word)).length;
-    let result = hits / Math.max(1, Math.min(words.length, 3));
-    if (words.length >= 2 && found.has(words[0]) && found.has(words[1])) result += 0.15;
-    return result;
+    const a = new Set(norm(name).split(/\s+/).filter(Boolean));
+    const b = new Set(wanted.split(/\s+/).filter(Boolean));
+    let hit = 0;
+    for (const word of b) if (a.has(word)) hit++;
+    return hit / Math.max(1, b.size);
   };
   cards.sort((a, b) => score(b.name) - score(a.name));
-  if (score(cards[0].name) < 0.35) throw new Error("No hubo coincidencia fiable para la serie");
+  if (score(cards[0].name) < 0.45) throw new Error("No hubo coincidencia fiable para la serie");
+
   const seriesHtml = await getText(cards[0].url);
   let episodeUrl = "";
   for (const anchor of seriesHtml.matchAll(/<a\b[^>]*href=["']([^"']*\/episodes\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
