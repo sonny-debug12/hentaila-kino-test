@@ -79,31 +79,48 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
   if (!title) throw new Error("Falta el título para buscar en HentaiMama");
 
   const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  const wanted = norm(title);
+  const wantedWords = norm(title).split(/\s+/).filter(Boolean);
+  const nearWord = (x, y) => {
+    if (Math.abs(x.length - y.length) > 1) return false;
+    let i = 0, j = 0, edits = 0;
+    while (i < x.length && j < y.length) {
+      if (x[i] === y[j]) { i++; j++; continue; }
+      if (++edits > 1) return false;
+      if (x.length > y.length) i++;
+      else if (y.length > x.length) j++;
+      else { i++; j++; }
+    }
+    return edits + (x.length - i) + (y.length - j) <= 1;
+  };
   const score = name => {
-    const a = new Set(norm(name).split(/\s+/).filter(Boolean));
-    const b = new Set(wanted.split(/\s+/).filter(Boolean));
-    let hit = 0;
-    for (const word of b) if (a.has(word)) hit++;
-    return hit / Math.max(1, b.size);
+    const candidateWords = norm(name).split(/\s+/).filter(Boolean);
+    if (!candidateWords.length || !wantedWords.length) return 0;
+    let hits = 0;
+    for (const word of wantedWords) {
+      if (candidateWords.includes(word)) hits++;
+      else if (word.length >= 6 && candidateWords.some(other => other.length >= 6 && nearWord(word, other))) hits += 0.9;
+    }
+    if (candidateWords.length === 1) {
+      const word = candidateWords[0];
+      return wantedWords.some(w => w.length >= 6 && (w === word || nearWord(w, word))) ? 0.8 : 0;
+    }
+    return hits / Math.max(1, Math.min(wantedWords.length, candidateWords.length, 2));
   };
 
   const rawWords = title.split(/\s+/).filter(Boolean).filter(word => !/^(episode|episodio|capitulo|capítulo|ep\.?)$/i.test(word) && !/^\d+$/.test(word));
   const words = rawWords.filter(word => !/^part$/i.test(word));
-  const originalQuery = words.slice(0, 3).join(" ");
   const queries = [];
   const addQuery = query => {
     const q = String(query || "").trim();
     if (q && !queries.includes(q)) queries.push(q);
   };
-  addQuery(originalQuery);
-
-  // Respaldo: conservar "Part" cuando forma parte del nombre y probar ventanas cortas.
+  addQuery(words.slice(0, 3).join(" "));
   if (rawWords.length >= 2 && /^part$/i.test(rawWords[1])) addQuery(rawWords.slice(0, 2).join(" "));
   addQuery(words.slice(0, 2).join(" "));
-  for (let i = 1; i + 1 < words.length; i++) addQuery(words.slice(i, i + 2).join(" "));
+  for (let i = 0; i + 1 < words.length; i++) addQuery(words.slice(i, i + 2).join(" "));
   addQuery(words.slice(-3).join(" "));
   addQuery(words.slice(-2).join(" "));
+  for (const word of words) if (word.length >= 4) addQuery(word);
 
   const cards = [];
   const addCards = html => {
