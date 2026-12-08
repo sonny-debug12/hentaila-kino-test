@@ -64,11 +64,13 @@ function mamaDecode64(value) {
 }
 
 function mamaMirror(src) {
-  const kind = /[?&]dt_embed=([a-z0-9-]+)/i.exec(src);
-  if (!kind) return null;
   const encoded = /[?&]p=([^&]+)/.exec(src);
   const path = encoded ? mamaDecode64(encoded[1]) : "";
-  return { kind: kind[1].toLowerCase(), src, path: /^[\w\-./+ ()%]+$/.test(path) ? path.replace(/^\/+/, "") : "" };
+  const safePath = /^[\w\-./+ ()%]+$/.test(path) ? path.replace(/^\/+/, "") : "";
+  const kind = /[?&]dt_embed=([a-z0-9-]+)/i.exec(src);
+  if (kind) return { kind: kind[1].toLowerCase(), src, path: safePath };
+  if (/\/newjav\.php(?:\?|$)/i.test(src)) return { kind: "newjav", src, path: safePath };
+  return null;
 }
 
 async function resolveHentaiMama(seriesTitle, episodeNum) {
@@ -76,22 +78,9 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
   const num = Number(episodeNum) || 1;
   if (!title) throw new Error("Falta el título para buscar en HentaiMama");
 
-  const searchUrl = HENTAI_MAMA_SITE + "/?s=" + encodeURIComponent(title.split(' ').filter(Boolean).slice(0, 3).join(' '));
+  const searchUrl = HENTAI_MAMA_SITE + "/?s=" + encodeURIComponent(title.split(' ').filter(Boolean).filter(word => !/^(part|episode|episodio|capitulo|capítulo|ep\.?)$/i.test(word) && !/^\d+$/.test(word)).slice(0, 3).join(' '));
   const searchHtml = await getText(searchUrl);
-const cards = [];
-  for (const anchor of searchHtml.matchAll(/<a\b[^>]*href=["']([^"']*\/tvshows\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const href = anchor[1];
-    const opening = anchor[0].slice(0, anchor[0].indexOf(">") + 1);
-    const titleAttr = /\\btitle=["']([^"']+)["']/i.exec(opening);
-    const altAttr = /\\balt=["']([^"']+)["']/i.exec(anchor[2]);
-    const textName = clean(titleAttr?.[1] || altAttr?.[1] || anchor[2], 200);
-    const url = new URL(href, HENTAI_MAMA_SITE).href;
-    const fallbackName = new URL(url).pathname.split("/").filter(Boolean).at(-1).replace(/[-_]+/g, " ");
-    const name = textName.length > 2 ? textName : fallbackName;
-    if (!cards.some(x => x.url === url)) cards.push({ name, url });
-  }
-  if (!cards.length) throw new Error("No se encontraron enlaces /tvshows/ en la búsqueda de HentaiMama");
-
+  const cards = []; for (const card of searchHtml.matchAll(/<article\b[^>]*class="[^"]*\bseries-card\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi)) { const block = card[1]; const link = /<h3\b[^>]*class="[^"]*\bsc-title\b[^"]*"[^>]*>[\s\S]*?<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(block); if (!link) continue; const alt = /<div\b[^>]*class="[^"]*\bsc-alt\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(block); const url = new URL(link[1], HENTAI_MAMA_SITE).href; const fallbackName = new URL(url).pathname.split("/").filter(Boolean).at(-1).replace(/[-_]+/g, " "); const name = clean(link[2] || alt?.[1] || "", 200) || fallbackName; if (!cards.some(x => x.url === url)) cards.push({ name, url }); } if (!cards.length) throw new Error("No se encontraron tarjetas de series en HentaiMama");
   const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   const wanted = norm(title);
   const score = name => {
@@ -121,41 +110,57 @@ const cards = [];
   const id = /\ba:\s*["']?(\d+)/.exec(episodeHtml);
   if (!/get_player_contents/.test(episodeHtml) || !id) throw new Error("No se encontró el reproductor de HentaiMama");
 
-  const body = new URLSearchParams({ action: "get_player_contents", a: id[1], i: String(num) });
-  const response = await kino.fetch(HENTAI_MAMA_SITE + "/wp-admin/admin-ajax.php", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Referer: episodeUrl,
-      "X-Requested-With": "XMLHttpRequest"
-    },
-    body: body.toString(),
-    timeoutMs: TIMEOUT
-  });
-  if (!response.ok) throw new Error("HentaiMama AJAX respondió HTTP " + response.status);
-  let frames;
-  try { frames = JSON.parse(await response.text()); }
-  catch { throw new Error("Respuesta AJAX inválida de HentaiMama: " + String(response.text).slice(0,500)); }
-
-  const mirrors = (Array.isArray(frames) ? frames : [])
-    .map(frame => /src=["']([^"']+)["']/i.exec(String(frame)))
-    .filter(Boolean)
-    .map(match => { try { return decodeURIComponent(match[1].replace(/&amp;|&#038;/gi, "&")); } catch { return match[1]; } })
-    .filter(url => /^https:\/\/hentaimama\.io\//i.test(url))
-    .map(mamaMirror)
-    .filter(Boolean);
-
   const candidates = [];
-  for (const mirror of mirrors) {
-    if (mirror.kind === "hls-mp4") {
-      try {
-        const html = await getText(mirror.src, episodeUrl);
-        candidates.push(...mamaSources(html).map(source => ({ ...source, hostRank: 0 })));
-      } catch (error) { log("HentaiMama HentaiDoge:", error.message); }
-    } else if (mirror.kind === "rtmp" && mirror.path && /\.mp4(?:\?|$)/i.test(mirror.path)) {
-      const path = mirror.path.replace(/^\/+/, "");
-      candidates.push({ url: "https://gdvid.info/" + path, label: "", hostRank: 1 });
-    }
+  for (const tabId of [5, 3, 1]) {
+    try {
+      const body = new URLSearchParams({ action: "get_player_contents", a: id[1], i: String(tabId) });
+      const response = await kino.fetch(HENTAI_MAMA_SITE + "/wp-admin/admin-ajax.php", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Referer: episodeUrl,
+          "X-Requested-With": "XMLHttpRequest"
+        },
+        body: body.toString(),
+        timeoutMs: TIMEOUT
+      });
+      if (!response.ok) continue;
+      const frames = JSON.parse(await response.text());
+      const mirrors = (Array.isArray(frames) ? frames : [])
+        .map(frame => /src=["']([^"']+)["']/i.exec(String(frame)))
+        .filter(Boolean)
+        .map(match => {
+          try { return decodeURIComponent(match[1].replace(/&amp;|&#038;/gi, "&")); }
+          catch { return match[1]; }
+        })
+        .filter(url => /^https:\/\/hentaimama\.io\//i.test(url))
+        .map(mamaMirror)
+        .filter(Boolean);
+
+      for (const mirror of mirrors) {
+        if (["r2-mp4", "hls-mp4"].includes(mirror.kind)) {
+          try {
+            const html = await getText(mirror.src, episodeUrl);
+            candidates.push(...mamaSources(html).map(source => ({
+              ...source, hostRank: 0, referer: mirror.src
+            })));
+          } catch (error) { log("HentaiMama MP4:", error.message); }
+        } else if (mirror.kind === "newjav") {
+          try {
+            const html = await getText(mirror.src, episodeUrl);
+            candidates.push(...mamaSources(html).map(source => ({
+              ...source, hostRank: 2, referer: mirror.src
+            })));
+          } catch (error) { log("HentaiMama JavProvider:", error.message); }
+        title.split(' ').filter(Boolean).filter(word => !/^(part|episode|episodio|capitulo|capítulo|ep\.?)$/i.test(word) && !/^\d+/.test(word)).slice(0, 3).join(' ')
+          candidates.push({
+            url: "https://gdvid.info/" + mirror.path.replace(/^\/+/, ""),
+            label: "",
+            hostRank: 1
+          });
+        }
+      }
+    } catch (error) { log("HentaiMama pestaña " + tabId + ":", error.message); }
   }
   const unique = [...new Map(candidates.map(item => [item.url, item])).values()];
   unique.sort((a, b) => mamaQuality(b) - mamaQuality(a) || a.hostRank - b.hostRank);
@@ -163,7 +168,7 @@ const cards = [];
     try {
       log("HentaiMama probando:", candidate.url);
       const probe = await kino.fetch(candidate.url, {
-        headers: { Range: "bytes=0-1", Referer: episodeUrl },
+        headers: { Range: "bytes=0-1", Referer: candidate.referer || episodeUrl },
         timeoutMs: TIMEOUT
       });
       if (probe.status === 200 || probe.status === 206) {
