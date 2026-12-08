@@ -1825,6 +1825,16 @@ async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
 export async function resolve(ref) {
   const parts = String(ref || "").split("~");
 
+  // Servidor alternativo HentaiMama.
+  if (parts[0] === "hm" && parts[1] && parts[2]) {
+    try {
+      return await resolveHentaiMama(decodeURIComponent(parts.slice(2).join("~")), Number(parts[1]) || 1);
+    } catch (e) {
+      log("HentaiMama falló:", e.message);
+      throw kino.error("unavailable", e.message);
+    }
+  }
+
   // HStream: servidor alternativo final.
   if (parts[0] === "hs" && parts[1] && parts[2]) {
     try {
@@ -1942,6 +1952,10 @@ export async function resolve(ref) {
         ref: "t~" + slug + "~" + num
       });
       alternatives.push({
+        label: "HentaiMama",
+        ref: "hm~" + num + "~" + encodeURIComponent(slug.replace(/-/g, " "))
+      });
+      alternatives.push({
         label: "HStream",
         ref: "hs~" + num + "~" + encodeURIComponent(slug)
       });
@@ -1961,6 +1975,9 @@ export async function resolve(ref) {
         ...stream,
         label: "Hentaila TV",
         alternatives: [{
+          label: "HentaiMama",
+          ref: "hm~" + num + "~" + encodeURIComponent(slug.replace(/-/g, " "))
+        }, {
           label: "HStream",
           ref: "hs~" + num + "~" + encodeURIComponent(slug)
         }]
@@ -2008,6 +2025,10 @@ export async function resolve(ref) {
       ref: "t~" + slug + "~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
     });
     alternatives.push({
+      label: "HentaiMama",
+      ref: "hm~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
+    });
+    alternatives.push({
       label: "HStream",
       ref: "hs~" + num + "~" + encodeURIComponent(seriesTitle || slug)
     });
@@ -2028,6 +2049,9 @@ try {
     ...stream,
     label: "Hentaila TV",
     alternatives: [{
+      label: "HentaiMama",
+      ref: "hm~" + num + "~" + encodeURIComponent(seriesTitle || slug.replace(/-/g, " "))
+    }, {
       label: "HStream",
       ref: "hs~" + num + "~" + encodeURIComponent(seriesTitle || slug)
     }]
