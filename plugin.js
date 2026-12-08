@@ -1825,16 +1825,6 @@ async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
 export async function resolve(ref) {
   const parts = String(ref || "").split("~");
 
-  // HentaiMama: servidor alternativo seleccionable.
-  if (parts[0] === "hm" && parts[1] && parts[2]) {
-    try {
-      return await resolveHentaiMama(decodeURIComponent(parts.slice(2).join("~")), Number(parts[1]) || 1);
-    } catch (e) {
-      log("HentaiMama falló:", e.message);
-      throw kino.error("unavailable", e.message);
-    }
-  }
-
   // HStream: servidor alternativo final.
   if (parts[0] === "hs" && parts[1] && parts[2]) {
     try {
