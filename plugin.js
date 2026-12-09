@@ -891,13 +891,14 @@ export async function episodes(ref) {
     throw kino.error("not_found", "esa serie ya no existe");
   }
 
-  if (seriesEpisodesCache.has(slug)) return seriesEpisodesCache.get(slug);
+  const memoryCached = seriesEpisodesCache.get(slug);
+  if (memoryCached && Array.isArray(memoryCached.episodes) && memoryCached.episodes.length && memoryCached.episodes.every(ep => ep.poster)) return memoryCached;
 
   const storedSeries = kino.storage.get("series:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
-      if (cachedSeries && cachedSeries.series && Array.isArray(cachedSeries.episodes)) {
+      if (cachedSeries && cachedSeries.series && Array.isArray(cachedSeries.episodes) && cachedSeries.episodes.length && cachedSeries.episodes.every(ep => ep.poster)) {
         seriesEpisodesCache.set(slug, cachedSeries);
         return cachedSeries;
       }
@@ -980,7 +981,8 @@ export async function episodes(ref) {
       title: c.title || msg(
         "Episodio " + ep.num,
         "Episode " + ep.num
-      )
+      ),
+      poster: c.poster || ""
     });
 
     if (list.length >= MAX_EPISODES) break;
