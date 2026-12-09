@@ -892,13 +892,13 @@ export async function episodes(ref) {
   }
 
   const memoryCached = seriesEpisodesCache.get(slug);
-  if (memoryCached && Array.isArray(memoryCached.episodes) && memoryCached.episodes.length && memoryCached.episodes.every(ep => ep.poster)) return memoryCached;
+  if (memoryCached && memoryCached.episodePostersFromPage === true && Array.isArray(memoryCached.episodes) && memoryCached.episodes.some(ep => ep.still)) return memoryCached;
 
   const storedSeries = kino.storage.get("series:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
-      if (cachedSeries && cachedSeries.series && Array.isArray(cachedSeries.episodes) && cachedSeries.episodes.length && cachedSeries.episodes.every(ep => ep.poster)) {
+      if (cachedSeries && cachedSeries.series && cachedSeries.episodePostersFromPage === true && Array.isArray(cachedSeries.episodes) && cachedSeries.episodes.some(ep => ep.still)) {
         seriesEpisodesCache.set(slug, cachedSeries);
         return cachedSeries;
       }
@@ -995,13 +995,25 @@ export async function episodes(ref) {
   list.sort((a, b) => a.number - b.number);
 
   let overview = "";
+  let episodePostersFromPage = false;
   try {
     const episodeOneUrl = abs("/ver/" + slug + "-episodio-1/");
-    overview = extractVeoEpisodeDescription(
-      await getText(episodeOneUrl, BASE + "/")
-    );
+    const episodeOneHtml = await getText(episodeOneUrl, BASE + "/");
+    overview = extractVeoEpisodeDescription(episodeOneHtml);
+
+    const episodeCards = findMatchingCards(episodeOneHtml, episodeOneUrl);
+    for (const card of episodeCards) {
+      const episode = splitEpisode(card.slug);
+      if (!episode || !card.poster) continue;
+      const target = list.find(item => item.number === episode.num);
+      if (target) {
+        target.poster = card.poster;
+        target.still = card.poster;
+        episodePostersFromPage = true;
+      }
+    }
   } catch (e) {
-    log("VeoHentai synopsis:", e.message);
+    log("VeoHentai synopsis/miniaturas:", e.message);
   }
 
   if (!overview) {
@@ -1020,7 +1032,8 @@ export async function episodes(ref) {
       genres: ["anime"],
       overview
     },
-    episodes: list
+    episodes: list,
+    episodePostersFromPage
   };
   seriesEpisodesCache.set(slug, result);
   try {
