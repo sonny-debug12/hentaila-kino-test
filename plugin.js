@@ -132,9 +132,14 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
   };
 
   for (const query of queries) {
+    const before = cards.length;
     const searchUrl = HENTAI_MAMA_SITE + "/?s=" + encodeURIComponent(query);
     const searchHtml = await getText(searchUrl);
     addCards(searchHtml);
+    if (cards.length === before) {
+      const fallbackUrl = HENTAI_MAMA_SITE + "/page/1/?s=" + encodeURIComponent(query);
+      addCards(await getText(fallbackUrl));
+    }
     if (cards.some(card => score(card.name) >= 0.45)) break;
   }
   if (!cards.length) throw new Error("No se encontraron tarjetas de series en HentaiMama");
