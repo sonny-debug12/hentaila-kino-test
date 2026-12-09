@@ -891,14 +891,14 @@ export async function episodes(ref) {
     throw kino.error("not_found", "esa serie ya no existe");
   }
 
-  const memoryCached = seriesEpisodesCache.get(slug);
-  if (memoryCached && memoryCached.episodePostersFromPage === true && Array.isArray(memoryCached.episodes) && memoryCached.episodes.some(ep => ep.still)) return memoryCached;
+  const memorySeries = seriesEpisodesCache.get(slug);
+  if (memorySeries && Array.isArray(memorySeries.episodes) && memorySeries.episodes.length && memorySeries.episodes.every(ep => ep.poster || ep.still)) return memorySeries;
 
   const storedSeries = kino.storage.get("series:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
-      if (cachedSeries && cachedSeries.series && cachedSeries.episodePostersFromPage === true && Array.isArray(cachedSeries.episodes) && cachedSeries.episodes.some(ep => ep.still)) {
+      if (cachedSeries && cachedSeries.series && Array.isArray(cachedSeries.episodes) && cachedSeries.episodes.length && cachedSeries.episodes.every(ep => ep.poster || ep.still)) {
         seriesEpisodesCache.set(slug, cachedSeries);
         return cachedSeries;
       }
@@ -982,7 +982,8 @@ export async function episodes(ref) {
         "Episodio " + ep.num,
         "Episode " + ep.num
       ),
-      poster: c.poster || ""
+      poster: c.poster || "",
+      still: c.poster || ""
     });
 
     if (list.length >= MAX_EPISODES) break;
@@ -995,25 +996,22 @@ export async function episodes(ref) {
   list.sort((a, b) => a.number - b.number);
 
   let overview = "";
-  let episodePostersFromPage = false;
   try {
     const episodeOneUrl = abs("/ver/" + slug + "-episodio-1/");
     const episodeOneHtml = await getText(episodeOneUrl, BASE + "/");
     overview = extractVeoEpisodeDescription(episodeOneHtml);
-
     const episodeCards = findMatchingCards(episodeOneHtml, episodeOneUrl);
     for (const card of episodeCards) {
-      const episode = splitEpisode(card.slug);
-      if (!episode || !card.poster) continue;
-      const target = list.find(item => item.number === episode.num);
-      if (target) {
+      const ep = splitEpisode(card.slug);
+      if (!ep || !card.poster) continue;
+      const target = list.find(item => item.number === ep.num);
+      if (target && !target.poster) {
         target.poster = card.poster;
         target.still = card.poster;
-        episodePostersFromPage = true;
       }
     }
   } catch (e) {
-    log("VeoHentai synopsis/miniaturas:", e.message);
+    log("VeoHentai synopsis:", e.message);
   }
 
   if (!overview) {
@@ -1032,8 +1030,7 @@ export async function episodes(ref) {
       genres: ["anime"],
       overview
     },
-    episodes: list,
-    episodePostersFromPage
+    episodes: list
   };
   seriesEpisodesCache.set(slug, result);
   try {
