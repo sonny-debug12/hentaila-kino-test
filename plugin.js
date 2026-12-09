@@ -81,11 +81,22 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
   const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   const wanted = norm(title);
   const score = name => {
-    const a = new Set(norm(name).split(/\s+/).filter(Boolean));
-    const b = new Set(wanted.split(/\s+/).filter(Boolean));
+    const candidateWords = norm(name).split(/\s+/).filter(Boolean);
+    const wantedWords = wanted.split(/\s+/).filter(Boolean);
+    const a = new Set(candidateWords);
+    const b = new Set(wantedWords);
     let hit = 0;
     for (const word of b) if (a.has(word)) hit++;
-    return hit / Math.max(1, b.size);
+    const originalScore = hit / Math.max(1, b.size);
+    const isPrefix = candidateWords.length > 0 &&
+      candidateWords.length <= wantedWords.length &&
+      candidateWords.every((word, index) => word === wantedWords[index]);
+    const isUsefulShortName =
+      (candidateWords.length === 1 && candidateWords[0].length >= 6) ||
+      (candidateWords.length >= 2 &&
+       candidateWords[0].length >= 2 &&
+       candidateWords.slice(1).every(word => word.length >= 3));
+    return Math.max(originalScore, isPrefix && isUsefulShortName ? 0.9 : 0);
   };
 
   const rawWords = title.split(/\s+/).filter(Boolean).filter(word => !/^(episode|episodio|capitulo|capítulo|ep\.?)$/i.test(word) && !/^\d+$/.test(word));
@@ -97,6 +108,7 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
     if (q && !queries.includes(q)) queries.push(q);
   };
   addQuery(originalQuery);
+  addQuery(words[0]);
 
   // Respaldo: conservar "Part" cuando forma parte del nombre y probar ventanas cortas.
   if (rawWords.length >= 2 && /^part$/i.test(rawWords[1])) addQuery(rawWords.slice(0, 2).join(" "));
