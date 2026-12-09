@@ -79,55 +79,40 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
   if (!title) throw new Error("Falta el título para buscar en HentaiMama");
 
   const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  const wantedWords = norm(title).split(/\s+/).filter(Boolean);
-  const wordMatch = (left, right) => {
-    if (left === right) return true;
-    if (Math.abs(left.length - right.length) > 1 || Math.min(left.length, right.length) < 6) return false;
-    let i = 0, j = 0, differences = 0;
-    while (i < left.length && j < right.length) {
-      if (left[i] === right[j]) {
-        i++;
-        j++;
-      } else {
-        differences++;
-        if (differences > 1) return false;
-        if (left.length > right.length) i++;
-        else if (right.length > left.length) j++;
-        else {
-          i++;
-          j++;
-        }
-      }
-    }
-    if (i < left.length || j < right.length) differences++;
-    return differences <= 1;
-  };
+  const wanted = norm(title);
   const score = name => {
-    const candidateWords = norm(name).split(/\s+/).filter(Boolean);
-    if (!candidateWords.length || !wantedWords.length) return 0;
-    if (candidateWords.length === 1) {
-      return wantedWords[0].length >= 6 && wordMatch(wantedWords[0], candidateWords[0]) ? 0.98 : 0;
-    }
-    const count = Math.min(candidateWords.length, wantedWords.length, 3);
-    let matched = 0;
-    for (let i = 0; i < count; i++) {
-      if (!wordMatch(wantedWords[i], candidateWords[i])) break;
-      matched++;
-    }
-    if (matched < 2) return 0;
-    return 0.85 + (matched - 2) * 0.05;
+    const candidateWords = norm(name).split(/\\s+/).filter(Boolean);
+    const wantedWords = wanted.split(/\\s+/).filter(Boolean);
+    const a = new Set(candidateWords);
+    const b = new Set(wantedWords);
+    let hit = 0;
+    for (const word of b) if (a.has(word)) hit++;
+    const originalScore = hit / Math.max(1, b.size);
+
+    // Permite que HentaiMama use solo el nombre principal al inicio del título.
+    const isPrefix = candidateWords.length > 0 &&
+      candidateWords.length <= wantedWords.length &&
+      candidateWords.every((word, index) => word === wantedWords[index]);
+    const isUsefulShortName =
+      (candidateWords.length === 1 && candidateWords[0].length >= 6) ||
+      (candidateWords.length >= 2 &&
+       candidateWords[0].length >= 2 &&
+       candidateWords.slice(1).every(word => word.length >= 3));
+
+    return Math.max(originalScore, isPrefix && isUsefulShortName ? 0.9 : 0);
   };
 
   const rawWords = title.split(/\s+/).filter(Boolean).filter(word => !/^(episode|episodio|capitulo|capítulo|ep\.?)$/i.test(word) && !/^\d+$/.test(word));
   const words = rawWords.filter(word => !/^part$/i.test(word));
+  const originalQuery = words.slice(0, 3).join(" ");
   const queries = [];
   const addQuery = query => {
     const q = String(query || "").trim();
     if (q && !queries.includes(q)) queries.push(q);
   };
-  addQuery(wantedWords.slice(0, 3).join(" "));
-  addQuery(wantedWords.slice(0, 2).join(" "));
-  addQuery(words.slice(0, 3).join(" "));
+  addQuery(originalQuery);
+
+  // Respaldo: conservar "Part" cuando forma parte del nombre y probar ventanas cortas.
   if (rawWords.length >= 2 && /^part$/i.test(rawWords[1])) addQuery(rawWords.slice(0, 2).join(" "));
   addQuery(words.slice(0, 2).join(" "));
   for (let i = 1; i + 1 < words.length; i++) addQuery(words.slice(i, i + 2).join(" "));
@@ -152,10 +137,12 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
     const searchUrl = HENTAI_MAMA_SITE + "/?s=" + encodeURIComponent(query);
     const searchHtml = await getText(searchUrl);
     addCards(searchHtml);
+    if (cards.some(card => score(card.name) >= 0.45)) break;
   }
   if (!cards.length) throw new Error("No se encontraron tarjetas de series en HentaiMama");
   cards.sort((a, b) => score(b.name) - score(a.name));
-  if (score(cards[0].name) < 0.85) throw new Error("No hubo coincidencia fiable para la serie");  const seriesHtml = await getText(cards[0].url);
+  if (score(cards[0].name) < 0.45) throw new Error("No hubo coincidencia fiable para la serie");
+  const seriesHtml = await getText(cards[0].url);
   let episodeUrl = "";
   for (const anchor of seriesHtml.matchAll(/<a\b[^>]*href=["']([^"']*\/episodes\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
     const href = anchor[1];
