@@ -81,25 +81,11 @@ async function resolveHentaiMama(seriesTitle, episodeNum) {
   const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   const wanted = norm(title);
   const score = name => {
-    const candidateWords = norm(name).split(/\\s+/).filter(Boolean);
-    const wantedWords = wanted.split(/\\s+/).filter(Boolean);
-    const a = new Set(candidateWords);
-    const b = new Set(wantedWords);
+    const a = new Set(norm(name).split(/\s+/).filter(Boolean));
+    const b = new Set(wanted.split(/\s+/).filter(Boolean));
     let hit = 0;
     for (const word of b) if (a.has(word)) hit++;
-    const originalScore = hit / Math.max(1, b.size);
-
-    // Permite que HentaiMama use solo el nombre principal al inicio del título.
-    const isPrefix = candidateWords.length > 0 &&
-      candidateWords.length <= wantedWords.length &&
-      candidateWords.every((word, index) => word === wantedWords[index]);
-    const isUsefulShortName =
-      (candidateWords.length === 1 && candidateWords[0].length >= 6) ||
-      (candidateWords.length >= 2 &&
-       candidateWords[0].length >= 2 &&
-       candidateWords.slice(1).every(word => word.length >= 3));
-
-    return Math.max(originalScore, isPrefix && isUsefulShortName ? 0.9 : 0);
+    return hit / Math.max(1, b.size);
   };
 
   const rawWords = title.split(/\s+/).filter(Boolean).filter(word => !/^(episode|episodio|capitulo|capítulo|ep\.?)$/i.test(word) && !/^\d+$/.test(word));
