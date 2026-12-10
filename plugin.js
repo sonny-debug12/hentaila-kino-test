@@ -242,41 +242,29 @@ function clean(text, max) {
 }
 
 function extractVeoEpisodeThumbnail(html, pageUrl) {
-  const scripts = String(html || "").matchAll(
-    /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+  const source = String(html || "");
+  const marker = source.indexOf('aria-current="page"');
+  if (marker < 0) return "";
+
+  const open = source.lastIndexOf("<a", marker);
+  const close = source.indexOf("</a>", marker);
+  if (open < 0 || close < 0) return "";
+
+  const currentLink = source.slice(open, close + 4);
+  const image = currentLink.match(
+    /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i
   );
+  if (!image) return "";
 
-  for (const match of scripts) {
-    try {
-      const parsed = JSON.parse(match[1]);
-      const queue = Array.isArray(parsed) ? [...parsed] : [parsed];
-
-      while (queue.length) {
-        const item = queue.shift();
-        if (!item || typeof item !== "object") continue;
-        if (Array.isArray(item["@graph"])) queue.push(...item["@graph"]);
-
-        const types = Array.isArray(item["@type"])
-          ? item["@type"] : [item["@type"]];
-
-        if (types.includes("VideoObject")) {
-          const raw = item.thumbnailUrl || item.thumbnail || item.image;
-          const candidates = Array.isArray(raw) ? raw : [raw];
-
-          for (const candidate of candidates) {
-            const value = typeof candidate === "string"
-              ? candidate
-              : candidate && (candidate.url || candidate.contentUrl);
-            const url = validPoster(value, pageUrl);
-            if (url && /^https:\/\//i.test(url)) return url;
-          }
-        }
-      }
-    } catch (_) {}
+  try {
+    const url = new URL(image[1].replace(/&amp;/g, "&"), pageUrl);
+    const base = new URL(pageUrl);
+    if (url.protocol !== "https:" || url.hostname !== base.hostname) return "";
+    if (!/\/\d+h\.(?:jpe?g|webp)$/i.test(url.pathname)) return "";
+    return url.href;
+  } catch (_) {
+    return "";
   }
-
-  const fallback = extractImage(html, pageUrl);
-  return fallback && /^https:\/\//i.test(fallback) ? fallback : "";
 }
 
 async function loadVeoEpisodeStills(list) {
