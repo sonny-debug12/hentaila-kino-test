@@ -268,42 +268,6 @@ function extractVeoEpisodeDescription(html) {
   return "";
 }
 
-function extractVeoEpisodeThumbnail(html, pageUrl) {
-  const scripts = String(html || "").matchAll(
-    /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
-  );
-
-  for (const match of scripts) {
-    try {
-      const parsed = JSON.parse(match[1]);
-      const queue = Array.isArray(parsed) ? [...parsed] : [parsed];
-
-      while (queue.length) {
-        const item = queue.shift();
-        if (!item || typeof item !== "object") continue;
-        if (Array.isArray(item["@graph"])) queue.push(...item["@graph"]);
-
-        const types = Array.isArray(item["@type"])
-          ? item["@type"] : [item["@type"]];
-        if (!types.includes("VideoObject")) continue;
-
-        let image = item.thumbnailUrl || item.thumbnailURL;
-        if (Array.isArray(image)) image = image[0];
-        if (image && typeof image === "object") {
-          image = image.url || image.contentUrl;
-        }
-        if (typeof image !== "string" || !image.trim()) continue;
-
-        try {
-          const url = new URL(image.trim(), pageUrl).href;
-          if (/^https?:\/\//i.test(url)) return url;
-        } catch (_) {}
-      }
-    } catch (_) {}
-  }
-  return "";
-}
-
 function extractHentailaSynopsis(raw) {
   try {
     const parsed = JSON.parse(raw);
@@ -927,14 +891,16 @@ export async function episodes(ref) {
     throw kino.error("not_found", "esa serie ya no existe");
   }
 
-  if (seriesEpisodesCache.has(slug)) seriesEpisodesCache.delete(slug);
+  const memoryCached = seriesEpisodesCache.get(slug);
+  if (memoryCached && memoryCached.episodePostersFromPage === true && Array.isArray(memoryCached.episodes) && memoryCached.episodes.some(ep => ep.still)) return memoryCached;
 
   const storedSeries = kino.storage.get("series:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
-      if (cachedSeries && cachedSeries.series && Array.isArray(cachedSeries.episodes)) {
-        // Se vuelve a consultar la serie para actualizar las miniaturas.
+      if (cachedSeries && cachedSeries.series && cachedSeries.episodePostersFromPage === true && Array.isArray(cachedSeries.episodes) && cachedSeries.episodes.some(ep => ep.still)) {
+        seriesEpisodesCache.set(slug, cachedSeries);
+        return cachedSeries;
       }
     } catch (e) {
       log("series storage read:", e.message);
@@ -1016,7 +982,7 @@ export async function episodes(ref) {
         "Episodio " + ep.num,
         "Episode " + ep.num
       ),
-      still: c.poster || ""
+      poster: c.poster || ""
     });
 
     if (list.length >= MAX_EPISODES) break;
@@ -1028,33 +994,26 @@ export async function episodes(ref) {
 
   list.sort((a, b) => a.number - b.number);
 
-  let stillIndex = 0;
-  const stillWorkers = Array.from({ length: 4 }, async () => {
-    while (stillIndex < list.length) {
-      const item = list[stillIndex++];
-      const episodeSlug = String(item.ref || "").split("~")[1];
-      if (!episodeSlug) continue;
-
-      const episodeUrl = abs("/ver/" + episodeSlug + "/");
-      try {
-        const episodeHtml = await getText(episodeUrl, BASE + "/");
-        const still = extractVeoEpisodeThumbnail(episodeHtml, episodeUrl);
-        if (still) item.still = still;
-      } catch (e) {
-        log("VeoHentai thumbnail episodio " + item.number + ":", e.message);
-      }
-    }
-  });
-  await Promise.all(stillWorkers);
-
   let overview = "";
+  let episodePostersFromPage = false;
   try {
     const episodeOneUrl = abs("/ver/" + slug + "-episodio-1/");
-    overview = extractVeoEpisodeDescription(
-      await getText(episodeOneUrl, BASE + "/")
-    );
+    const episodeOneHtml = await getText(episodeOneUrl, BASE + "/");
+    overview = extractVeoEpisodeDescription(episodeOneHtml);
+
+    const episodeCards = findMatchingCards(episodeOneHtml, episodeOneUrl);
+    for (const card of episodeCards) {
+      const episode = splitEpisode(card.slug);
+      if (!episode || !card.poster) continue;
+      const target = list.find(item => item.number === episode.num);
+      if (target) {
+        target.poster = card.poster;
+        target.still = card.poster;
+        episodePostersFromPage = true;
+      }
+    }
   } catch (e) {
-    log("VeoHentai synopsis:", e.message);
+    log("VeoHentai synopsis/miniaturas:", e.message);
   }
 
   if (!overview) {
@@ -1073,7 +1032,8 @@ export async function episodes(ref) {
       genres: ["anime"],
       overview
     },
-    episodes: list
+    episodes: list,
+    episodePostersFromPage
   };
   seriesEpisodesCache.set(slug, result);
   try {
