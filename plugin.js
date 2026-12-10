@@ -927,15 +927,14 @@ export async function episodes(ref) {
     throw kino.error("not_found", "esa serie ya no existe");
   }
 
-  if (seriesEpisodesCache.has(slug)) return seriesEpisodesCache.get(slug);
+  if (seriesEpisodesCache.has(slug)) seriesEpisodesCache.delete(slug);
 
   const storedSeries = kino.storage.get("series:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
       if (cachedSeries && cachedSeries.series && Array.isArray(cachedSeries.episodes)) {
-        seriesEpisodesCache.set(slug, cachedSeries);
-        return cachedSeries;
+        // Se vuelve a consultar la serie para actualizar las miniaturas.
       }
     } catch (e) {
       log("series storage read:", e.message);
