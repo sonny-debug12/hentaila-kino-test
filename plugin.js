@@ -243,15 +243,12 @@ function clean(text, max) {
 
 function extractVeoEpisodeThumbnail(html, pageUrl) {
   const source = String(html || "");
-  const marker = source.indexOf('aria-current="page"');
-  if (marker < 0) return "";
+  const current = source.match(
+    /<a\b[^>]*\baria-current\s*=\s*["']page["'][^>]*>([\s\S]*?)<\/a>/i
+  );
+  if (!current) return "";
 
-  const open = source.lastIndexOf("<a", marker);
-  const close = source.indexOf("</a>", marker);
-  if (open < 0 || close < 0) return "";
-
-  const currentLink = source.slice(open, close + 4);
-  const image = currentLink.match(
+  const image = current[1].match(
     /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i
   );
   if (!image) return "";
