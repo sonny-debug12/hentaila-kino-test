@@ -992,7 +992,8 @@ export async function episodes(ref) {
         "Episodio " + ep.num,
         "Episode " + ep.num
       ),
-      poster: seriesPoster
+      poster: seriesPoster,
+      still: seriesPoster
     });
 
     if (list.length >= MAX_EPISODES) break;
