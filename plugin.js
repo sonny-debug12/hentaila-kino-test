@@ -268,6 +268,38 @@ function extractVeoEpisodeDescription(html) {
   return "";
 }
 
+function extractVeoEpisodeThumbnail(html) {
+  const scripts = String(html || "").matchAll(
+    /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+  );
+
+  for (const match of scripts) {
+    try {
+      const parsed = JSON.parse(match[1]);
+      const queue = Array.isArray(parsed) ? [...parsed] : [parsed];
+
+      while (queue.length) {
+        const item = queue.shift();
+        if (!item || typeof item !== "object") continue;
+        if (Array.isArray(item["@graph"])) queue.push(...item["@graph"]);
+
+        const types = Array.isArray(item["@type"])
+          ? item["@type"] : [item["@type"]];
+
+        if (!types.includes("VideoObject")) continue;
+
+        const raw = Array.isArray(item.thumbnailUrl)
+          ? item.thumbnailUrl[0] : item.thumbnailUrl;
+        const image = typeof raw === "string"
+          ? raw : raw && (raw.url || raw.contentUrl);
+        const url = validPoster(image, BASE + "/");
+        if (url) return url;
+      }
+    } catch (_) {}
+  }
+  return "";
+}
+
 function extractHentailaSynopsis(raw) {
   try {
     const parsed = JSON.parse(raw);
@@ -966,12 +998,14 @@ export async function episodes(ref) {
 
   const list = [];
   const seen = new Set();
+  const episodePageByNumber = new Map();
 
   for (const c of matchingCards) {
     const ep = splitEpisode(c.slug);
 
     if (!ep || seen.has(c.slug)) continue;
     seen.add(c.slug);
+    episodePageByNumber.set(ep.num, abs("/ver/" + c.slug + "/"));
 
     list.push({
       season: 1,
@@ -982,8 +1016,8 @@ export async function episodes(ref) {
         "Episodio " + ep.num,
         "Episode " + ep.num
       ),
-      poster: c.poster || "",
-      still: c.poster || ""
+      poster: "",
+      still: ""
     });
 
     if (list.length >= MAX_EPISODES) break;
@@ -1000,18 +1034,22 @@ export async function episodes(ref) {
     const episodeOneUrl = abs("/ver/" + slug + "-episodio-1/");
     const episodeOneHtml = await getText(episodeOneUrl, BASE + "/");
     overview = extractVeoEpisodeDescription(episodeOneHtml);
-    const episodeCards = findMatchingCards(episodeOneHtml, episodeOneUrl);
-    for (const card of episodeCards) {
-      const ep = splitEpisode(card.slug);
-      if (!ep || !card.poster) continue;
-      const target = list.find(item => item.number === ep.num);
-      if (target && !target.poster) {
-        target.poster = card.poster;
-        target.still = card.poster;
-      }
-    }
   } catch (e) {
     log("VeoHentai synopsis:", e.message);
+  }
+
+  // Extraer la miniatura real desde el JSON-LD de cada página de episodio.
+  for (let i = 0; i < list.length; i += 5) {
+    await Promise.all(list.slice(i, i + 5).map(async item => {
+      const pageUrl = episodePageByNumber.get(item.number);
+      if (!pageUrl) return;
+      try {
+        const episodeHtml = await getText(pageUrl, BASE + "/");
+        item.still = extractVeoEpisodeThumbnail(episodeHtml);
+      } catch (e) {
+        log("VeoHentai thumbnail:", item.number, e.message);
+      }
+    }));
   }
 
   if (!overview) {
