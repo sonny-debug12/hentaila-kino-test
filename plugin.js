@@ -241,6 +241,73 @@ function clean(text, max) {
     .slice(0, max || 200);
 }
 
+function extractVeoEpisodeThumbnail(html, pageUrl) {
+  const scripts = String(html || "").matchAll(
+    /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+  );
+
+  for (const match of scripts) {
+    try {
+      const parsed = JSON.parse(match[1]);
+      const queue = Array.isArray(parsed) ? [...parsed] : [parsed];
+
+      while (queue.length) {
+        const item = queue.shift();
+        if (!item || typeof item !== "object") continue;
+        if (Array.isArray(item["@graph"])) queue.push(...item["@graph"]);
+
+        const types = Array.isArray(item["@type"])
+          ? item["@type"] : [item["@type"]];
+
+        if (types.includes("VideoObject")) {
+          const raw = item.thumbnailUrl || item.thumbnail || item.image;
+          const candidates = Array.isArray(raw) ? raw : [raw];
+
+          for (const candidate of candidates) {
+            const value = typeof candidate === "string"
+              ? candidate
+              : candidate && (candidate.url || candidate.contentUrl);
+            const url = validPoster(value, pageUrl);
+            if (url && /^https:\/\//i.test(url)) return url;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  const fallback = extractImage(html, pageUrl);
+  return fallback && /^https:\/\//i.test(fallback) ? fallback : "";
+}
+
+async function loadVeoEpisodeStills(list) {
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < list.length) {
+      const index = cursor++;
+      const episode = list[index];
+      const refParts = String(episode.ref || "").split("~");
+      const episodeSlug = refParts[1];
+      if (!episodeSlug) continue;
+
+      try {
+        const pageUrl = abs(episodePath(episodeSlug, episode.number));
+        const html = await sourceEpisodeHtml(
+          BASE, episodeSlug, episode.number
+        );
+        const still = extractVeoEpisodeThumbnail(html, pageUrl);
+        if (still) episode.still = still;
+      } catch (e) {
+        log("VeoHentai miniatura:", episode.number, e.message);
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(4, list.length) }, () => worker())
+  );
+}
+
 function extractVeoEpisodeDescription(html) {
   const scripts = String(html || "").matchAll(
     /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
@@ -891,25 +958,15 @@ export async function episodes(ref) {
     throw kino.error("not_found", "esa serie ya no existe");
   }
 
-  if (seriesEpisodesCache.has(slug)) {
-    const cached = seriesEpisodesCache.get(slug);
-    const poster = cached.series?.poster || "";
-    for (const ep of cached.episodes || []) {
-      if (!ep.poster && poster) ep.poster = poster;
-    }
-    return cached;
-  }
+  const cacheKey = "thumbs1:" + slug;
+  if (seriesEpisodesCache.has(cacheKey)) return seriesEpisodesCache.get(cacheKey);
 
-  const storedSeries = kino.storage.get("series:" + slug);
+  const storedSeries = kino.storage.get("series:thumbs1:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
       if (cachedSeries && cachedSeries.series && Array.isArray(cachedSeries.episodes)) {
-        const poster = cachedSeries.series.poster || "";
-        for (const ep of cachedSeries.episodes) {
-          if (!ep.poster && poster) ep.poster = poster;
-        }
-        seriesEpisodesCache.set(slug, cachedSeries);
+        seriesEpisodesCache.set(cacheKey, cachedSeries);
         return cachedSeries;
       }
     } catch (e) {
@@ -991,9 +1048,7 @@ export async function episodes(ref) {
       title: c.title || msg(
         "Episodio " + ep.num,
         "Episode " + ep.num
-      ),
-      poster: seriesPoster,
-      still: seriesPoster
+      )
     });
 
     if (list.length >= MAX_EPISODES) break;
@@ -1004,6 +1059,8 @@ export async function episodes(ref) {
   }
 
   list.sort((a, b) => a.number - b.number);
+
+  await loadVeoEpisodeStills(list);
 
   let overview = "";
   try {
@@ -1033,9 +1090,9 @@ export async function episodes(ref) {
     },
     episodes: list
   };
-  seriesEpisodesCache.set(slug, result);
+  seriesEpisodesCache.set(cacheKey, result);
   try {
-    kino.storage.set("series:" + slug, JSON.stringify(result));
+    kino.storage.set("series:thumbs1:" + slug, JSON.stringify(result));
   } catch (e) {
     log("series storage write:", e.message);
   }
