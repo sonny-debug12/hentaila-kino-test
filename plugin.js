@@ -241,58 +241,6 @@ function clean(text, max) {
     .slice(0, max || 200);
 }
 
-function extractVeoEpisodeThumbnail(html, pageUrl) {
-  const source = String(html || "");
-  const current = source.match(
-    /<a\b[^>]*\baria-current\s*=\s*["']page["'][^>]*>([\s\S]*?)<\/a>/i
-  );
-  if (!current) return "";
-
-  const image = current[1].match(
-    /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i
-  );
-  if (!image) return "";
-
-  try {
-    const url = new URL(image[1].replace(/&amp;/g, "&"), pageUrl);
-    const base = new URL(pageUrl);
-    if (url.protocol !== "https:" || url.hostname !== base.hostname) return "";
-    if (!/\/\d+h\.(?:jpe?g|webp)$/i.test(url.pathname)) return "";
-    return url.href;
-  } catch (_) {
-    return "";
-  }
-}
-
-async function loadVeoEpisodeStills(list) {
-  let cursor = 0;
-
-  const worker = async () => {
-    while (cursor < list.length) {
-      const index = cursor++;
-      const episode = list[index];
-      const refParts = String(episode.ref || "").split("~");
-      const episodeSlug = refParts[1];
-      if (!episodeSlug) continue;
-
-      try {
-        const pageUrl = abs(episodePath(episodeSlug, episode.number));
-        const html = await sourceEpisodeHtml(
-          BASE, episodeSlug, episode.number
-        );
-        const still = extractVeoEpisodeThumbnail(html, pageUrl);
-        if (still) episode.still = still;
-      } catch (e) {
-        log("VeoHentai miniatura:", episode.number, e.message);
-      }
-    }
-  };
-
-  await Promise.all(
-    Array.from({ length: Math.min(4, list.length) }, () => worker())
-  );
-}
-
 function extractVeoEpisodeDescription(html) {
   const scripts = String(html || "").matchAll(
     /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
@@ -943,15 +891,14 @@ export async function episodes(ref) {
     throw kino.error("not_found", "esa serie ya no existe");
   }
 
-  const cacheKey = "thumbs1:" + slug;
-  if (seriesEpisodesCache.has(cacheKey)) return seriesEpisodesCache.get(cacheKey);
+  if (seriesEpisodesCache.has(slug)) return seriesEpisodesCache.get(slug);
 
-  const storedSeries = kino.storage.get("series:thumbs1:" + slug);
+  const storedSeries = kino.storage.get("series:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
       if (cachedSeries && cachedSeries.series && Array.isArray(cachedSeries.episodes)) {
-        seriesEpisodesCache.set(cacheKey, cachedSeries);
+        seriesEpisodesCache.set(slug, cachedSeries);
         return cachedSeries;
       }
     } catch (e) {
@@ -1045,8 +992,6 @@ export async function episodes(ref) {
 
   list.sort((a, b) => a.number - b.number);
 
-  await loadVeoEpisodeStills(list);
-
   let overview = "";
   try {
     const episodeOneUrl = abs("/ver/" + slug + "-episodio-1/");
@@ -1075,9 +1020,9 @@ export async function episodes(ref) {
     },
     episodes: list
   };
-  seriesEpisodesCache.set(cacheKey, result);
+  seriesEpisodesCache.set(slug, result);
   try {
-    kino.storage.set("series:thumbs1:" + slug, JSON.stringify(result));
+    kino.storage.set("series:" + slug, JSON.stringify(result));
   } catch (e) {
     log("series storage write:", e.message);
   }
@@ -1346,7 +1291,8 @@ async function findHentailaSlug(title) {
 
   const queries = [
     title,
-    words.slice(0, 2).join(" ")
+    words.slice(0, 2).join(" "),
+    words.slice(-2).join(" ")
   ];
 
   let best = null;
