@@ -1297,7 +1297,7 @@ async function findHentailaSlug(title) {
 
   let best = null;
 
-  for (const query of [...new Set(queries)]) {
+  for (const [queryIndex, query] of [...new Set(queries)].entries()) {
     const searchUrl =
       "https://www5.hentaila.com/catalogo?search=" +
       encodeURIComponent(query);
@@ -1326,11 +1326,14 @@ async function findHentailaSlug(title) {
       const candidateWords = hentailaWords(candidateTitle);
       if (!candidateWords.length) continue;
 
-      const matched = candidateWords.filter(
-        word => words.includes(word)
-      ).length;
+      const queryWords = queryIndex === 2 ? words.slice(0, 4) : words;
+      const matched = queryIndex === 2
+        ? queryWords.filter(word => candidateWords.includes(word)).length
+        : candidateWords.filter(word => words.includes(word)).length;
 
-      const score = matched / candidateWords.length;
+      const score = queryIndex === 2
+        ? matched / queryWords.length
+        : matched / candidateWords.length;
 
       if (!best || score > best.score) {
         best = {
