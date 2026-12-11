@@ -1292,7 +1292,7 @@ async function findHentailaSlug(title) {
   const queries = [
     title,
     words.slice(0, 2).join(" "),
-    words.slice(-2).join(" ")
+    words.slice(0, 4).join(" ")
   ];
 
   let best = null;
