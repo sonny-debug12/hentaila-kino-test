@@ -814,14 +814,10 @@ export async function getStudios() {
 }
 
 async function getExplorePage(page = 1) {
-  const basePath = "/explorar/";
-  const url = abs(page > 1 ? basePath + "page/" + page + "/" : basePath);
+  const url = abs("/explorar/" + (page > 1 ? "?pagina=" + page : ""));
   const html = await getText(url, BASE + "/");
   const items = catalogItems(parseCards(html, url));
-  const re = new RegExp("page/([0-9]+)/", "g");
-  const links = [...html.matchAll(re)];
-  const totalPages = Math.max(page, 1, ...links.map(x => Number(x[1])));
-  return { items, totalPages };
+  return { items, totalPages: items.length > 0 ? page + 1 : page };
 }
 async function getGenrePage(slug, page = 1) {
   const value = String(slug || "").trim();
