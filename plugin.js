@@ -899,7 +899,7 @@ export async function episodes(ref) {
 
   if (seriesEpisodesCache.has(slug)) return seriesEpisodesCache.get(slug);
 
-  const storedSeries = kino.storage.get("series:thumbs3:" + slug);
+  const storedSeries = kino.storage.get("series:thumbs4:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
@@ -1025,6 +1025,27 @@ export async function episodes(ref) {
       if (still) episode.still = still;
     }
 
+    const missingStills = list.filter(episode => !episode.still);
+    for (let i = 0; i < missingStills.length; i += 4) {
+      const batch = missingStills.slice(i, i + 4);
+      await Promise.all(batch.map(async episode => {
+        try {
+          const episodeSlug =
+            episode.ref.split("~")[1] + "-episodio-" + episode.number;
+          const episodeUrl = abs("/ver/" + episodeSlug + "/");
+          const episodeHtml = await getText(episodeUrl, BASE + "/");
+          const ownCard = parseCards(episodeHtml, episodeUrl)
+            .find(card => card.slug === episodeSlug);
+
+          if (ownCard && ownCard.poster) {
+            episode.still = ownCard.poster;
+          }
+        } catch (e) {
+          log("VeoHentai still episodio " + episode.number + ":", e.message);
+        }
+      }));
+    }
+
     overview = extractVeoEpisodeDescription(episodeOneHtml);
   } catch (e) {
     log("VeoHentai synopsis:", e.message);
@@ -1050,7 +1071,7 @@ export async function episodes(ref) {
   };
   seriesEpisodesCache.set(slug, result);
   try {
-    kino.storage.set("series:thumbs3:" + slug, JSON.stringify(result));
+    kino.storage.set("series:thumbs4:" + slug, JSON.stringify(result));
   } catch (e) {
     log("series storage write:", e.message);
   }
