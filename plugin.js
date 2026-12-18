@@ -899,7 +899,7 @@ export async function episodes(ref) {
 
   if (seriesEpisodesCache.has(slug)) return seriesEpisodesCache.get(slug);
 
-  const storedSeries = kino.storage.get("series:thumbs2:" + slug);
+  const storedSeries = kino.storage.get("series:thumbs3:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
@@ -1013,7 +1013,7 @@ export async function episodes(ref) {
       const candidate = cardEpisode.slug.replace(/[-_]/g, "").toLowerCase();
       if (candidate !== normalizedSlug &&
           !(candidate.startsWith(normalizedSlug) &&
-            /^d+$/.test(candidate.slice(normalizedSlug.length)))) continue;
+            /^\d+$/.test(candidate.slice(normalizedSlug.length)))) continue;
 
       if (!stillByNumber.has(cardEpisode.num)) {
         stillByNumber.set(cardEpisode.num, card.poster);
@@ -1050,7 +1050,7 @@ export async function episodes(ref) {
   };
   seriesEpisodesCache.set(slug, result);
   try {
-    kino.storage.set("series:thumbs2:" + slug, JSON.stringify(result));
+    kino.storage.set("series:thumbs3:" + slug, JSON.stringify(result));
   } catch (e) {
     log("series storage write:", e.message);
   }
