@@ -899,7 +899,7 @@ export async function episodes(ref) {
 
   if (seriesEpisodesCache.has(slug)) return seriesEpisodesCache.get(slug);
 
-  const storedSeries = kino.storage.get("series:" + slug);
+  const storedSeries = kino.storage.get("series:thumbs2:" + slug);
   if (storedSeries) {
     try {
       const cachedSeries = JSON.parse(storedSeries);
@@ -1001,9 +1001,31 @@ export async function episodes(ref) {
   let overview = "";
   try {
     const episodeOneUrl = abs("/ver/" + slug + "-episodio-1/");
-    overview = extractVeoEpisodeDescription(
-      await getText(episodeOneUrl, BASE + "/")
-    );
+    const episodeOneHtml = await getText(episodeOneUrl, BASE + "/");
+
+    const episodeCards = parseCards(episodeOneHtml, episodeOneUrl);
+    const stillByNumber = new Map();
+
+    for (const card of episodeCards) {
+      const cardEpisode = splitEpisode(card.slug);
+      if (!cardEpisode || !card.poster) continue;
+
+      const candidate = cardEpisode.slug.replace(/[-_]/g, "").toLowerCase();
+      if (candidate !== normalizedSlug &&
+          !(candidate.startsWith(normalizedSlug) &&
+            /^d+$/.test(candidate.slice(normalizedSlug.length)))) continue;
+
+      if (!stillByNumber.has(cardEpisode.num)) {
+        stillByNumber.set(cardEpisode.num, card.poster);
+      }
+    }
+
+    for (const episode of list) {
+      const still = stillByNumber.get(episode.number);
+      if (still) episode.still = still;
+    }
+
+    overview = extractVeoEpisodeDescription(episodeOneHtml);
   } catch (e) {
     log("VeoHentai synopsis:", e.message);
   }
@@ -1028,7 +1050,7 @@ export async function episodes(ref) {
   };
   seriesEpisodesCache.set(slug, result);
   try {
-    kino.storage.set("series:" + slug, JSON.stringify(result));
+    kino.storage.set("series:thumbs2:" + slug, JSON.stringify(result));
   } catch (e) {
     log("series storage write:", e.message);
   }
