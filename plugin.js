@@ -876,9 +876,48 @@ export async function episodes(ref) {
 
     let overview = "";
     try {
-      overview = await getHentailaSynopsis(slug);
+      const raw = await getText(
+        HENTAILA_COM + "/media/" + slug + "/__data.json",
+        url
+      );
+      const parsed = JSON.parse(raw);
+
+      for (const node of parsed.nodes || []) {
+        const data = node && node.data;
+        if (!Array.isArray(data) || !data[0] || typeof data[0] !== "object") continue;
+
+        const mediaIndex = data[0].media;
+        if (!Number.isInteger(mediaIndex) || mediaIndex < 0 || mediaIndex >= data.length) continue;
+
+        const media = data[mediaIndex];
+        if (!media || typeof media !== "object") continue;
+
+        const mediaIdIndex = media.id;
+        if (Number.isInteger(mediaIdIndex) && mediaIdIndex >= 0 && mediaIdIndex < data.length) {
+          const mediaId = Number(data[mediaIdIndex]);
+
+          if (Number.isInteger(mediaId) && mediaId > 0) {
+            for (const episode of list) {
+              if (!Number.isInteger(episode.number) || episode.number < 1) continue;
+
+              episode.still =
+                "https://cdn.hentaila.com/screenshots/" +
+                mediaId + "/" + episode.number + ".jpg";
+            }
+          }
+        }
+
+        const synopsisIndex = media.synopsis;
+        if (Number.isInteger(synopsisIndex) && synopsisIndex >= 0 && synopsisIndex < data.length) {
+          const synopsis = data[synopsisIndex];
+          if (typeof synopsis === "string" && synopsis.trim()) {
+            overview = clean(synopsis, 3000);
+          }
+        }
+        break;
+      }
     } catch (e) {
-      log("Hentaila synopsis:", e.message);
+      log("Hentaila episode thumbnails:", e.message);
     }
 
     return {
