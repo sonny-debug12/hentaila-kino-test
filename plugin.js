@@ -1912,83 +1912,22 @@ async function resolveHStream(seriesTitle, num) {
 async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
   let resolvedSlug = String(slug || "").replace(/\/+$/, "");
   if (seriesTitle && String(seriesTitle).trim()) {
-    const words = hentailaWords(seriesTitle);
-    const scoreSlug = value => {
-      const candidateWords = hentailaWords(String(value || "").replace(/-/g, " "));
-      if (!words.length || !candidateWords.length) return 0;
-      const wanted = new Set(words);
-      const candidate = new Set(candidateWords);
-      let matched = 0;
-      for (const word of wanted) if (candidate.has(word)) matched++;
-      return matched / Math.max(wanted.size, candidate.size);
-    };
-
-    let best = null;
-    const considerHtml = html => {
+    try {
+      const searchUrl = HENTAILA_TV + "/?s=" + encodeURIComponent(String(seriesTitle).trim());
+      const searchHtml = await getText(searchUrl, HENTAILA_TV + "/");
       const re = /href=["']([^"']+)["']/gi;
-      let match;
-      while ((match = re.exec(html))) {
+      let m;
+      while ((m = re.exec(searchHtml))) {
         try {
-          const u = new URL(match[1], HENTAILA_TV);
+          const u = new URL(m[1], HENTAILA_TV);
           const found = u.pathname.match(/^\/ver\/([^/]+)\/?$/);
-          if (!found) continue;
-          const candidateSlug = found[1];
-          const score = scoreSlug(candidateSlug);
-          if (!best || score > best.score) {
-            best = { slug: candidateSlug, score };
-          }
+          if (found) { resolvedSlug = found[1]; break; }
         } catch {}
       }
-    };
-
-    // Si el slug recibido ya coincide con el título, se conserva sin buscar.
-    const originalScore = scoreSlug(resolvedSlug);
-    if (resolvedSlug && originalScore >= 0.6) {
-      log("Hentaila.tv: se conserva slug original", resolvedSlug, originalScore);
-    } else {
-      const search = async query => {
-        const searchUrl = HENTAILA_TV + "/?s=" + encodeURIComponent(query);
-        const html = await getText(searchUrl, HENTAILA_TV + "/");
-        considerHtml(html);
-      };
-
-      try {
-        // Primero se evalúan todos los resultados del título completo.
-        try {
-          await search(String(seriesTitle).trim());
-        } catch (e) {
-          log("Hentaila.tv: falló búsqueda de título completo", e.message);
-        }
-
-        // Solo si no hay una coincidencia suficiente, probar 2 y 4 palabras.
-        if (!best || best.score < 0.6) {
-          const variants = [
-            words.slice(0, 2).join(" "),
-            words.slice(0, 4).join(" ")
-          ].filter(Boolean);
-
-          for (const query of [...new Set(variants)]) {
-            try {
-              await search(query);
-            } catch (e) {
-              log("Hentaila.tv: falló variante de búsqueda", query, e.message);
-            }
-            if (best && best.score >= 0.6) break;
-          }
-        }
-
-        if (best && best.score >= 0.6) {
-          resolvedSlug = best.slug;
-          log("Hentaila.tv: serie encontrada", resolvedSlug, best.score);
-        } else {
-          log("Hentaila.tv: sin coincidencia suficiente; se conserva slug original", resolvedSlug);
-        }
-      } catch (e) {
-        log("Hentaila.tv: falló búsqueda; se conserva slug original", e.message);
-      }
-    }
+    } catch (e) { log("Búsqueda Hentaila.tv falló; se conserva slug original", e.message); }
   }
-  const pageUrl =    HENTAILA_TV +
+  const pageUrl =
+    HENTAILA_TV +
     "/ver/" +
     resolvedSlug +
     "/episodio-" +
@@ -2551,6 +2490,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
             key: 'genre-' + g.slug,
             title: g.title,
             dense: true,
+      backgroundColor: 'surface',
             onTap: { event: 'genre', arg: g.slug }
           })) }
       ];
@@ -2594,6 +2534,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
             key: 'studio-' + studio.slug,
             title: studio.title,
             dense: true,
+      backgroundColor: 'surface',
             onTap: { event: 'studio', arg: studio.slug }
           })) }
       ];
@@ -2629,7 +2570,37 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
     appBar: {
       type: 'AppBar',
       dense: true,
-      title: 'Veo Hentai',
+      backgroundColor: 'surface',
+      title: {
+        type: 'Row',
+        gap: 8,
+        fill: true,
+        children: [
+          {
+            type: 'Text',
+            text: 'Veo Hentai',
+            padding: 8,
+            radius: 'full',
+            background: 'surfaceVariant',
+            color: 'primary',
+            border: { width: 1, color: 'muted' }
+          },
+          {
+            type: 'TextField',
+            key: 'query',
+            value: state.query || '',
+            hintText: 'Buscar hentai...',
+            hintTextEn: 'Search hentai...',
+            onChange: 'typed',
+            onSubmit: 'search',
+            trailingIcon: 'search',
+            fill: true,
+            radius: 'full',
+            background: 'surfaceVariant',
+            border: { width: 1, color: 'muted' }
+          }
+        ]
+      },
       mergeWithKinoBar: true,
       leading: {
         type: 'IconButton',
@@ -2652,10 +2623,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
           divider: false
         }
       } : {}),
-      actions: [
-        { type: 'IconButton', icon: 'search', labelText: 'Buscar', labelTextEn: 'Search',
-          onPressed: { event: 'open-search' } }
-      ]
+      actions: []
     },
     ...(isTv ? {} : {
     bottomNavigationBar: {
@@ -2673,24 +2641,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
     body: {
       type: 'SingleChildScrollView',
       children: [
-        ...(state.searchOpen ? [{
-          type: 'Column',
-          padding: 16,
-          gap: 0,
-          children: [{
-            type: 'TextField',
-            key: 'query',
-            value: state.query || '',
-            hintText: 'Buscar títulos...',
-            hintTextEn: 'Search titles...',
-            onChange: 'typed',
-            onSubmit: 'search',
-            trailingIcon: 'search',
-            trailingLabel: 'Buscar',
-            trailingLabelEn: 'Search',
-            onTrailingTap: 'search'
-          }]
-        }] : []),
+
         {
   type: 'Column',
   fill: true,
