@@ -1915,11 +1915,11 @@ async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
     try {
       const searchUrl = HENTAILA_TV + "/?s=" + encodeURIComponent(String(seriesTitle).trim());
       const searchHtml = await getText(searchUrl, HENTAILA_TV + "/");
-      const re = /href=["']([^"']+)["']/gi;
+      const re = /href\s*=\s*(["'])([^"']+)\1/gi;
       let m;
       while ((m = re.exec(searchHtml))) {
         try {
-          const u = new URL(m[1], HENTAILA_TV);
+          const u = new URL(m[2], HENTAILA_TV);
           const found = u.pathname.match(/^\/ver\/([^/]+)\/?$/);
           if (found) { resolvedSlug = found[1]; break; }
         } catch {}
