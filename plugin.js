@@ -1639,7 +1639,7 @@ function parseTvPlayer(html, pageUrl) {
 
   while ((m = re.exec(html))) {
     const src = imageUrl(attr(m[0], "src"), pageUrl);
-    if (src && /player\.php/i.test(src)) {
+    if (src && /(?:player\.php|\/player\/?)/i.test(src)) {
       return src;
     }
   }
@@ -1647,6 +1647,10 @@ function parseTvPlayer(html, pageUrl) {
   const loose =
     /https?:\/\/[^"'\\\s]+\/player\.php\?data=[^"'\\\s]+/i.exec(html);
 
+  if (!loose) {
+    const frames = [...html.matchAll(/<iframe\b[^>]*>/gi)].map(x => x[0].slice(0, 500));
+    log("Hentaila.tv iframe debug", frames.join(" || ") || "No hay iframes");
+  }
   return loose ? loose[0].replace(/&amp;/g, "&") : "";
 }
 
@@ -1942,49 +1946,27 @@ async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
   }
 
   const playerHtml = await getText(playerUrl, pageUrl);
-  const config = decodeTvConfig(playerHtml);
-
-  const body = new URLSearchParams();
-  body.set("action", "zarat_get_data_player_ajax");
-  body.set("a", config.en);
-  body.set("b", config.iv);
-
-  let apiUrl = HENTAILA_TV_API;
-
-  try {
-    apiUrl = new URL(
-      "api.php",
-      String(config.uri).replace(/\/?$/, "/")
-    ).href;
-  } catch {}
-
-  const response = await kino.fetch(apiUrl, {
-    method: "POST",
-    headers: {
-      Origin: HENTAILA_TV,
-      Referer: playerUrl,
-      "Content-Type": "application/x-www-form-urlencoded"
-    },
-    body: body.toString(),
-    timeoutMs: TIMEOUT
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      "API Hentaila.tv respondio con HTTP " + response.status
-    );
+  log("Hentaila.tv player page debug", "URL: " + playerUrl + " | bytes: " + playerHtml.length + " | token: " + /x-secure-token/i.test(playerHtml) + " | iframe: " + /<iframe\b/i.test(playerHtml) + " | player.php: " + /player\.php/i.test(playerHtml) + " | HTML: " + playerHtml.slice(0, 3500));
+  const scriptMatch = /<script\b[^>]*src=["']([^"']*player\.js[^"']*)["']/i.exec(playerHtml);
+  if (scriptMatch) {
+    const scriptUrl = new URL(scriptMatch[1], playerUrl).href;
+    const scriptHtml = await getText(scriptUrl, playerUrl);
+    log("Hentaila.tv player.js debug", "URL: " + scriptUrl + " | bytes: " + scriptHtml.length + " | JS: " + scriptHtml.slice(-16000));
+  } else {
+    log("Hentaila.tv player.js debug", "No se encontró player.js en el HTML");
   }
-
-  const responseText = await response.text();
+  const playerPage = new URL(playerUrl);
+  const sourceApi = new URL("/api/public/v1/player/source?" + playerPage.searchParams.toString(), playerUrl).href;
+  const sourceData = await getText(sourceApi, playerUrl);
+  log("Hentaila.tv source API debug", "URL: " + sourceApi + " | bytes: " + sourceData.length + " | JSON: " + sourceData.slice(0, 12000));
   let data;
-
   try {
-    data = JSON.parse(responseText);
+    data = JSON.parse(sourceData);
   } catch {
     throw new Error("Respuesta invalida de Hentaila.tv");
   }
 
-  if (!data.status || !data.data || !Array.isArray(data.data.sources)) {
+  if (!data.success || !data.data || !Array.isArray(data.data.sources)) {
     throw new Error("Hentaila.tv no entrego fuentes");
   }
 
