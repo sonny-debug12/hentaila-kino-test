@@ -2569,43 +2569,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
     appBar: {
       type: 'AppBar',
       dense: true,
-      title: {
-        type: 'Row',
-        gap: 8,
-        fill: true,
-        children: [
-          {
-            type: 'Card',
-            padding: 8,
-            radius: 'full',
-            background: 'surfaceVariant',
-            border: { width: 1, color: 'muted' },
-            children: [{
-              type: 'Row',
-              gap: 8,
-              children: [
-                { type: 'Image', url: LOGO_DATA, w: 28, h: 28, fit: 'contain' },
-                { type: 'Text', text: 'Veo Hentai', bold: true }
-              ]
-            }]
-          },
-          {
-            type: 'TextField',
-            key: 'query',
-            value: state.query || '',
-            hintText: 'Buscar hentai...',
-            hintTextEn: 'Search hentai...',
-            onChange: 'typed',
-            onSubmit: 'search',
-            trailingIcon: 'search',
-            autofocus: false,
-            fill: true,
-            radius: 'full',
-            background: 'surfaceVariant',
-            border: { width: 1, color: 'muted' }
-          }
-        ]
-      },
+      title: 'Veo Hentai',
       mergeWithKinoBar: true,
       leading: {
         type: 'IconButton',
@@ -2646,24 +2610,50 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
     body: {
       type: 'SingleChildScrollView',
       children: [
-        ...(state.searchOpen ? [{
-          type: 'Column',
-          padding: 16,
-          gap: 0,
-          children: [{
-            type: 'TextField',
-            key: 'query',
-            value: state.query || '',
-            hintText: 'Buscar títulos...',
-            hintTextEn: 'Search titles...',
-            onChange: 'typed',
-            onSubmit: 'search',
-            trailingIcon: 'search',
-            trailingLabel: 'Buscar',
-            trailingLabelEn: 'Search',
-            onTrailingTap: 'search'
-          }]
-        }] : []),
+        {
+          type: 'Row',
+          padding: 12,
+          gap: 10,
+          crossAxisAlignment: 'center',
+          children: [
+            {
+              type: 'Card',
+              padding: 8,
+              radius: 'full',
+              background: 'surfaceVariant',
+              border: { width: 1, color: 'muted' },
+              children: [{
+                type: 'Row',
+                gap: 8,
+                crossAxisAlignment: 'center',
+                children: [
+                  {
+                    type: 'Image',
+                    url: LOGO_DATA,
+                    w: 28,
+                    h: 28,
+                    fit: 'contain'
+                  },
+                  { type: 'Text', text: 'Veo Hentai', bold: true }
+                ]
+              }]
+            },
+            {
+              type: 'TextField',
+              key: 'query',
+              value: state.query || '',
+              hintText: 'Buscar hentai...',
+              hintTextEn: 'Search hentai...',
+              onChange: 'typed',
+              onSubmit: 'search',
+              trailingIcon: 'search',
+              autofocus: false,
+              fill: true,
+              background: 'surfaceVariant',
+              border: { width: 1, color: 'muted' }
+            }
+          ]
+        },
         {
   type: 'Column',
   fill: true,
