@@ -2550,7 +2550,57 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
     appBar: {
       type: 'AppBar',
       dense: true,
-      title: 'Veo Hentai',
+      title: {
+        type: 'Row',
+        gap: 12,
+        align: 'center',
+        children: [
+          {
+            type: 'Column',
+            gap: 0,
+            children: [
+              { type: 'Text', text: 'Veo', bold: true },
+              { type: 'Text', text: 'Hentai', bold: true, color: 'primary' }
+            ]
+          },
+          state.searchOpen ? {
+            type: 'Card',
+            weight: 1,
+            padding: 6,
+            radius: 'full',
+            background: 'surfaceVariant',
+            children: [{
+              type: 'TextField',
+              key: 'query',
+              value: state.query || '',
+              hintText: 'Buscar hentai...',
+              hintTextEn: 'Search hentai...',
+              onChange: 'typed',
+              onSubmit: 'search',
+              trailingIcon: 'search',
+              trailingLabel: 'Buscar',
+              trailingLabelEn: 'Search',
+              onTrailingTap: 'search'
+            }]
+          } : {
+            type: 'Card',
+            weight: 1,
+            padding: 10,
+            radius: 'full',
+            background: 'surfaceVariant',
+            onTap: { event: 'open-search' },
+            children: [{
+              type: 'Row',
+              gap: 8,
+              align: 'center',
+              children: [
+                { type: 'Text', text: '⌕', color: 'muted' },
+                { type: 'Text', text: 'Buscar hentai...', color: 'muted' }
+              ]
+            }]
+          }
+        ]
+      },
       mergeWithKinoBar: true,
       leading: {
         type: 'IconButton',
@@ -2573,10 +2623,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
           divider: false
         }
       } : {}),
-      actions: [
-        { type: 'IconButton', icon: 'search', labelText: 'Buscar', labelTextEn: 'Search',
-          onPressed: { event: 'open-search' } }
-      ]
+      
     },
     ...(isTv ? {} : {
     bottomNavigationBar: {
@@ -2594,24 +2641,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
     body: {
       type: 'SingleChildScrollView',
       children: [
-        ...(state.searchOpen ? [{
-          type: 'Column',
-          padding: 16,
-          gap: 0,
-          children: [{
-            type: 'TextField',
-            key: 'query',
-            value: state.query || '',
-            hintText: 'Buscar títulos...',
-            hintTextEn: 'Search titles...',
-            onChange: 'typed',
-            onSubmit: 'search',
-            trailingIcon: 'search',
-            trailingLabel: 'Buscar',
-            trailingLabelEn: 'Search',
-            onTrailingTap: 'search'
-          }]
-        }] : []),
+        
         {
   type: 'Column',
   fill: true,
