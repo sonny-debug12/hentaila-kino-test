@@ -2560,15 +2560,8 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
         gap: 12,
         align: 'center',
         children: [
+          { type: 'Text', text: 'Veo Hentai', bold: true },
           {
-            type: 'Column',
-            gap: 0,
-            children: [
-              { type: 'Text', text: 'Veo', bold: true },
-              { type: 'Text', text: 'Hentai', bold: true, color: 'primary' }
-            ]
-          },
-          state.searchOpen ? {
             type: 'Card',
             weight: 1,
             padding: 6,
@@ -2587,26 +2580,9 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
               trailingLabelEn: 'Search',
               onTrailingTap: 'search'
             }]
-          } : {
-            type: 'Card',
-            weight: 1,
-            padding: 10,
-            radius: 'full',
-            background: 'surfaceVariant',
-            onTap: { event: 'open-search' },
-            children: [{
-              type: 'Row',
-              gap: 8,
-              align: 'center',
-              children: [
-                { type: 'Text', text: '⌕', color: 'muted' },
-                { type: 'Text', text: 'Buscar hentai...', color: 'muted' }
-              ]
-            }]
           }
         ]
-      },
-      mergeWithKinoBar: true,
+      },      mergeWithKinoBar: true,
       leading: {
         type: 'IconButton',
         icon: 'arrow_back',
