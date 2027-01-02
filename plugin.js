@@ -2560,7 +2560,7 @@ export async function screen({ state = {}, device = 'phone', size = 'compact' } 
         gap: 12,
         align: 'center',
         children: [
-          { type: 'Text', text: 'Veo Hentai', bold: true },
+          { type: 'Text', text: 'Veo Hentai', bold: true, style: 'h4' },
           {
             type: 'Card',
             weight: 1,
