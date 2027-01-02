@@ -2044,6 +2044,11 @@ async function resolveHentailaTv(slug, num, seriesTitle, subtitleOnly = false) {
 
   return {
     url: videoUrl,
+    audioTracks: [{
+      url: new URL("snd/a.m3u8", source.src).href,
+      lang: "ja",
+      label: "Japonés"
+    }],
     mime: source.type || mimeOf(source.src),
     subtitles: [{
       url: new URL("s/es.vtt", source.src).href,
